@@ -28,7 +28,7 @@ async function setup(initial = fixture(), opts = {}) {
     if (tag === 'time') return state.times.filter(r => r.TaskID === params[0]);
     if (tag === 'membership') return state.members.filter(r => r.TaskID === params[0]);
     if (tag === 'new-group') { const group={GroupID:++state.serial,Title:params[0],Version:V};state.groups.push(group);return opts.emptyTag === tag ? [] : [group]; }
-    if (tag === 'group-version') return state.groups.filter(r => r.GroupID === params[0]);
+    if (tag === 'group-version') return state.groups.filter(r => r.GroupID === params[0]).map(() => ({ GroupVersion: '1' }));
     if (tag === 'align') { const rows=sql.includes('dbo.Tsk_tbl')?state.tasks:state.times;const ref=rows.find(r=>r.TaskID===params[0]),to=rows.filter(r=>r.TaskID===params[1]);for(const r of to)for(const k of ['Priorities','FixedDueTime','Durationtime','DueDateTime','EndDateTime'])r[k]=ref[k];return to.map(r=>({TaskID:r.TaskID})); }
     if (tag === 'new-member') { const member={MemberID:String(state.members.length+1),GroupID:params[0],TaskID:params[1],SyncEnabled:params[2],LeftAt:null,MemberVersion:V};state.members.push(member);return opts.emptyTag === tag ? [] : [member]; }
     if (tag === 'remember') { const receipt={RequestID:params[0],GroupID:params[1],OperationKind:params[2],PayloadHash:params[3],ResultJSON:params[4]};state.operations.push(receipt);return opts.emptyTag === tag ? [] : [receipt]; }
