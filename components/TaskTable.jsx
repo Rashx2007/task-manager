@@ -1,3 +1,4 @@
+//components/TaskTable.jsx
 "use client";
 import LoadingIndicator from "./LoadingIndicator";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
@@ -149,6 +150,7 @@ export default function TaskTable({
   onDraftCancel,
   onFiltersChange,
   groupMode = false,
+  groupLabels = {},
   selectedIds = [],
   onToggleSelect,
   loading = false,
@@ -435,7 +437,8 @@ export default function TaskTable({
       <table className="task-table w-full min-w-[1650px]">
         <thead>
           <tr>
-            {groupMode && <th>گروه</th>}
+            {groupMode && <th></th>}
+            <th>گروه</th>
             {COLUMNS.map((col) => {
               const isFiltered = !draftActive && filters[col.key] != null;
               const isSorted = forceStartAscending ? col.key === "DueDateTime" : forceTaskIdDescending ? col.key === "TaskID" : sortKey === col.key;
@@ -543,7 +546,7 @@ export default function TaskTable({
           {!loading && !loadError && sorted.length === 0 && !draftActive && (
             <tr>
               <td
-                colSpan={COLUMNS.length + (groupMode ? 1 : 0)}
+                colSpan={COLUMNS.length + 1 + (groupMode ? 1 : 0)}
                 style={{
                   textAlign: "center",
                   padding: "20px",
@@ -569,7 +572,7 @@ export default function TaskTable({
               </td>
             </tr>
           )}
-          {!draftActive && (loading || loadError) && <tr><td colSpan={COLUMNS.length + (groupMode ? 1 : 0)}>
+          {!draftActive && (loading || loadError) && <tr><td colSpan={COLUMNS.length + 1 + (groupMode ? 1 : 0)}>
             {loading ? <LoadingIndicator label="دریافت کارها" /> : <p role="alert" className="p-4 text-center text-red-800">{loadError}</p>}
           </td></tr>}
           {!loading && !loadError && sorted.map((t, i) => (
@@ -588,6 +591,9 @@ export default function TaskTable({
                     onChange={() => onToggleSelect && onToggleSelect(t.TaskID)} />
                 </td>
               )}
+              <td title={groupLabels[String(t.TaskID)] ? `${groupLabels[String(t.TaskID)].Title} (${groupLabels[String(t.TaskID)].MemberCount} کار)` : ""}>
+                {groupLabels[String(t.TaskID)] ? `${groupLabels[String(t.TaskID)].GroupID} - ${groupLabels[String(t.TaskID)].Title}` : "-"}
+              </td>
               <td>
                 <TaskPurchaseTip taskId={t.TaskID} block>{startNumber + i + 1}</TaskPurchaseTip>
               </td>

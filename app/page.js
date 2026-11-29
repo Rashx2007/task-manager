@@ -89,6 +89,17 @@ export default function Home() {
   const [showGroupModal, setShowGroupModal] = useState(false);
   const toggleGroupId = (id) => setGroupIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const cancelGroup = () => { setGroupMode(false); setGroupIds([]); setShowGroupModal(false); };
+  const [groupLabels, setGroupLabels] = useState({});
+  useEffect(() => {
+    const ids = tasks.map((t) => Number(t.TaskID)).filter(Boolean);
+    if (!ids.length) { setGroupLabels({}); return; }
+    let alive = true;
+    fetch("/api/task-groups/labels", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taskIds: ids }), cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => { if (alive) setGroupLabels(d?.success ? d.data || {} : {}); })
+      .catch(() => { if (alive) setGroupLabels({}); });
+    return () => { alive = false; };
+  }, [tasks]);
   const handleGroup = () => {
     if (!groupMode) { setGroupMode(true); showToast("کارهای موردنظر را تیک بزنید و دوباره روی «ثبت گروه» بزنید.", "info"); return; }
     if (groupIds.length < 2) { showToast("حداقل دو کار انتخاب کنید.", "warn"); return; }
@@ -843,6 +854,7 @@ export default function Home() {
             onRowClick={setSelectedTask}
             groupMode={groupMode}
             selectedIds={groupIds}
+            groupLabels={groupLabels}
             onToggleSelect={toggleGroupId}
             onComplete={handleComplete}
             onEdit={openEdit}
@@ -951,7 +963,7 @@ export default function Home() {
         />
       )}
       {showGroupModal && (
-        <GroupCreateModal taskIds={groupIds} onCancel={() => setShowGroupModal(false)}
+        <GroupCreateModal taskIds={groupIds} titles={Object.fromEntries(tasks.map((t) => [Number(t.TaskID), t.TaskTtl]))} onCancel={() => setShowGroupModal(false)}
           onCreated={() => { cancelGroup(); showToast("گروه ساخته شد.", "success"); setReloadKey((k) => k + 1); }} />
       )}
       {showRescheduleStart && (
