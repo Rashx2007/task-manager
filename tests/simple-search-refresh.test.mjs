@@ -18,7 +18,7 @@ function setup(fetch,{dirty=true,source={kind:'simple',payload},type='search',ro
  const set=(key,value)=>state[key]=typeof value==='function'?value(state[key]):value;
  const context=vm.createContext({...refs,fetch,useCallback:fn=>fn,PAGE_SIZE:10,
   setTasksLoading:v=>set('loading',v),setLoadError:v=>set('error',v),setTasks:v=>set('tasks',v),setTotalFiltered:v=>set('total',v),setSelectedTask:v=>set('selected',v),setNextSwitch:v=>set('nextSwitch',v),
-  normalizeDigits:v=>String(v??''),sortSearchRows:rows=>[...rows].sort((a,b)=>b.TaskID-a.TaskID),applyClientFilters:(rows,filters)=>rows.filter(r=>!filters.status||filters.status.includes(Number(r.Complited)===1?'اتمام':'جاری'))});
+  normalizeDigits:v=>String(v??''),sortSearchRows:rows=>[...rows].sort((a,b)=>b.TaskID-a.TaskID),orderSearchRows:rows=>[...rows].sort((a,b)=>b.TaskID-a.TaskID),applyClientFilters:(rows,filters)=>rows.filter(r=>!filters.status||filters.status.includes(Number(r.Complited)===1?'اتمام':'جاری'))});
  vm.runInContext(loader+'\nthis.load=loadTasks;',context);return{load:context.load,state,refs};
 }
 test('successful refresh repeats the exact submitted simple-search payload and updates status and selected row',async()=>{

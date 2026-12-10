@@ -55,10 +55,10 @@ export default function Toolbar({
           {updOpen && (
             <div className="absolute z-50 mt-1 w-80 bg-white rounded-lg shadow-xl border border-gray-200 overflow-hidden">
               <div className={head}>مرتب‌سازی</div>
-              <button className={item} onClick={() => { setUpdOpen(false); onReschedule && onReschedule(); }}>بدون کارهای زمان ثابت</button>
+              <button className={item} onClick={() => { setUpdOpen(false); onReschedule && onReschedule(); }}>بازچینی کارهای غیر زمان ثابت</button>
               <button className={item} onClick={() => { setUpdOpen(false); onMoveFixed && onMoveFixed(); }}>جلو بردن کارهای زمان ثابت</button>
               <div className={head}>بروزرسانی</div>
-              <button className={item} onClick={() => { setUpdOpen(false); onRefresh && onRefresh(); }}>بروزرسانی</button>
+              <button className={item} onClick={() => { setUpdOpen(false); onRefresh && onRefresh(); }}>بارگذاری مجدد صفحه</button>
               <button className={item} onClick={() => { setUpdOpen(false); onUpdateFolders && onUpdateFolders(); }}>بروزرسانی پوشهٔ پیش‌فرض دستگاه‌ها</button>
             </div>
           )}

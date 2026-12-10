@@ -84,6 +84,7 @@ export default function Home() {
   const [showSettings, setShowSettings] = useState(false);
   const [folderTask, setFolderTask] = useState(null);
   const [showRescheduleStart, setShowRescheduleStart] = useState(false);
+  const reschedulePendingRef = useRef(false);
   const [groupMode, setGroupMode] = useState(false);
   const [groupIds, setGroupIds] = useState([]);
   const [showGroupModal, setShowGroupModal] = useState(false);
@@ -527,21 +528,9 @@ export default function Home() {
     if (selectedTask) openEdit(selectedTask);
     else showToast("ابتدا یک کار را انتخاب کنید.", "warn");
   };
-  // ✅ معادل «بروزرسانی» دسکتاپ: بازچینش زمان کارهای جاری + بارگذاری مجدد جدول
-  const handleRefresh = async () => {
-    try {
-      const res = await fetch("/api/update-schedule", { method: "POST" });
-      const d = await res.json();
-      if (d.success) {
-        showToast(
-          `بروزرسانی انجام شد؛ ${d.updated} کار بازچینی شد.`,
-          "success",
-        );
-        setReloadKey((k) => k + 1);
-      } else showToast("خطا: " + (d.error || "نامشخص"), "error");
-    } catch {
-      showToast("خطا در ارتباط با سرور.", "error");
-    }
+  // «بارگذاری مجدد صفحه»: فقط داده‌های جدول دوباره خوانده می‌شوند؛ هیچ تغییری در زمان‌بندی ایجاد نمی‌شود.
+  const handleRefresh = () => {
+    setReloadKey((k) => k + 1);
   };
 
   // ✅ معادل دکمهٔ «پاک‌کردن» دسکتاپ: بازگشت به نمای اولیه (کارهای روز) پس از جستجو
@@ -560,6 +549,8 @@ export default function Home() {
   const handleReschedule = () => setShowRescheduleStart(true);
 
   const doReschedule = async (startLocal) => {
+    if (reschedulePendingRef.current) return;
+    reschedulePendingRef.current = true;
     setShowRescheduleStart(false);
     try {
       const res = await fetch("/api/reschedule", {
@@ -578,9 +569,13 @@ export default function Home() {
       if (Array.isArray(d.skipped) && d.skipped.length) {
         const lines = d.skipped.map((t) => `• «${t.title || "بدون عنوان"}» (شناسه ${t.taskId}) | اولویت: ${t.priority} | مدت: ${t.durationMinutes} دقیقه${t.currentDue ? " | زمان فعلی: " + t.currentDue : ""}`);
         showToast(`${d.skipped.length} کار پس از ۱۰ تلاش ناموفق چیده نشد و بدون تغییر ماند. لطفاً آن را بررسی و اصلاح کنید:\n` + lines.join("\n"), "warn", 15000);
+      } else if (!Array.isArray(d.split) || !d.split.length) {
+        showToast("بازچینی انجام شد.", "success");
       }
     } catch {
       showToast("خطا در ارتباط با سرور", "error");
+    } finally {
+      reschedulePendingRef.current = false;
     }
   };
 

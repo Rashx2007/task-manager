@@ -21,6 +21,7 @@ const fromWall = (iso) => {
   return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
 };
 const toPicker = (d) => (d ? new DateObject({ date: d, calendar: persian, locale: persian_fa }) : null);
+const isSyncOnMember = (m) => m?.SyncEnabled === true || Number(m?.SyncEnabled) === 1;
 
 // ---------- اجزای ساعت ۲۴ساعته — همسان با مودال الویت و زمان ----------
 const toFa = (s) => String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d]);
@@ -217,7 +218,11 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
   const loadedAtRef = useRef(null);
   // ✅ آیا زمان‌ها از ردیف بارگذاری‌شده آمده‌اند (نه تنظیم دستی کاربر)؟
   const rowTimesRef = useRef(false);
-  const [copyToDesc, setCopyToDesc] = useState(true); // ✅ پیش‌فرض همیشه فعال
+  // شرح کار همیشه از آخرین ردیف پیگیری همان کار همگام می‌شود؛ گزینهٔ جداگانه‌ای برای خاموش‌کردن آن وجود ندارد.
+  const [groupCtx, setGroupCtx] = useState(null);
+  const [ctxFailed, setCtxFailed] = useState(false);
+  const [recipients, setRecipients] = useState([]);
+  const followRequestRef = useRef({ sig: null, id: null });
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
   const operationRef = useRef(false);
@@ -225,6 +230,8 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
   currentTaskRef.current = taskId;
   const loadSequenceRef = useRef(0);
   const [deleteAsk, setDeleteAsk] = useState(null);
+  const [deleteScope, setDeleteScope] = useState('task');
+  const deleteScopeRef = useRef('task');
   const closeSafely = () => {
     if (operationRef.current) { showToast('عملیات پیگیری در حال انجام است؛ کمی صبر کنید.', 'warn'); return; }
     onClose();
@@ -280,10 +287,38 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
   const load = useCallback(async () => {
     const sequence = ++loadSequenceRef.current;
     setReadingRows(true); setReadError('');
+    const stale = () => sequence !== loadSequenceRef.current || currentTaskRef.current !== taskId;
     try {
+      // اول زمینهٔ گروهی خوانده می‌شود؛ اگر پایگاه داده هنوز زیرساخت گروه نداشته باشد، مسیر مستقل قبلی حفظ می‌شود.
+      let ctx = null, ctxError = null;
+      try {
+        const res = await fetch(`/api/task-groups/follow?taskId=${encodeURIComponent(taskId)}`, { cache: 'no-store' });
+        const d = await res.json().catch(() => null);
+        if (res.ok && d?.success && d.data && Number(d.data.taskId) === Number(taskId)) ctx = d.data;
+        else ctxError = { code: d?.code || '', error: d?.error || '' };
+      } catch { ctxError = { code: 'NETWORK', error: '' }; }
+      if (stale()) return;
+      if (ctx) {
+        const follows = Array.isArray(ctx.follows) ? ctx.follows : [];
+        if (follows.some(row => Number(row.TaskID) !== Number(taskId))) {
+          setReadError('دریافت پیگیری ناموفق بود: پاسخ با این کار تطابق ندارد.');
+          showToast('دریافت پیگیری ناموفق بود: پاسخ با این کار تطابق ندارد.', 'error'); return;
+        }
+        setGroupCtx(ctx); setCtxFailed(false);
+        setRows(follows);
+        const eligible = (ctx.members || []).filter((m) => m.SyncEnabled === true || Number(m.SyncEnabled) === 1).map((m) => Number(m.TaskID));
+        setRecipients((prev) => { const kept = (prev || []).filter((id) => eligible.includes(id)); return kept.length ? kept : eligible; });
+        return;
+      }
+      if (ctxError?.code !== 'TASK_GROUPS_NOT_READY') {
+        setCtxFailed(true);
+        setReadError('دریافت پیگیری ناموفق بود: ' + (ctxError?.error || 'پاسخ با این کار تطابق ندارد.'));
+        showToast('دریافت پیگیری ناموفق بود: ' + (ctxError?.error || 'پاسخ با این کار تطابق ندارد.'), 'error'); return;
+      }
+      setGroupCtx(null); setCtxFailed(false);
       const res = await fetch(`/api/follow?taskId=${encodeURIComponent(taskId)}`);
       const d = await res.json();
-      if (sequence !== loadSequenceRef.current || currentTaskRef.current !== taskId) return;
+      if (stale()) return;
       if (!res.ok || !d.success || !Array.isArray(d.rows) || d.rows.some(row => Number(row.TaskID) !== Number(taskId))) {
         setReadError('دریافت پیگیری ناموفق بود: ' + (d.error || 'پاسخ با این کار تطابق ندارد.'));
         showToast('دریافت پیگیری ناموفق بود: ' + (d.error || 'پاسخ با این کار تطابق ندارد.'), 'error'); return;
@@ -376,8 +411,42 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
     }, 30);
   };
 
+  async function submitFollow({ description, due, end, editingRow }) {
+    const group = groupCtx?.group;
+    if (group) {
+      if (editingRow && (!editingRow.CanEditGroup || !editingRow.BatchID)) {
+        return { ok: false, handled: true, message: 'این سابقه مستقل قدیمی است و خودکار به سابقه گروهی تبدیل نمی‌شود؛ برای ثبت گروهی از «ردیف جدید» استفاده کنید.' };
+      }
+      const recipientTaskIds = [...(recipients || [])].map(Number).sort((a, b) => a - b);
+      if (!recipientTaskIds.length) return { ok: false, handled: true, message: 'دست‌کم یک گیرنده از اعضای گروه انتخاب کنید.' };
+      const payload = { groupId: Number(group.GroupID), taskId: Number(taskId), expectedGroupVersion: group.Version, recipientTaskIds, description, dueDateTime: toWallISO(due), endDateTime: toWallISO(end) };
+      if (editingRow) { payload.batchId = editingRow.BatchID; payload.followId = editingRow.FollowID; }
+      const sig = JSON.stringify(payload);
+      if (!followRequestRef.current || followRequestRef.current.sig !== sig) {
+        let id = null;
+        try { id = globalThis.crypto?.randomUUID?.(); } catch { id = null; }
+        if (!id) id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); });
+        followRequestRef.current = { sig, id };
+      }
+      const res = await fetch('/api/task-groups/follow', { method: editingRow ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, requestId: followRequestRef.current.id }) });
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d?.success || !d.data || Number(d.data.taskId) !== Number(taskId) || Number(d.data.groupId) !== Number(group.GroupID)) {
+        return { ok: false, error: d?.error || 'پاسخ نامعتبر', code: d?.code || '' };
+      }
+      return { ok: true, data: d.data };
+    }
+    const res = await fetch('/api/follow', {
+      method: editingRow ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...(editingRow ? { followId: editingRow.FollowID } : {}), taskId, description, dueDateTime: toWallISO(due), endDateTime: toWallISO(end) }),
+    });
+    const d = await res.json().catch(() => null);
+    if (!res.ok || !d?.success || Number(d.taskId) !== Number(taskId)) return { ok: false, error: d?.error || 'پاسخ نامعتبر', code: d?.code || '' };
+    return { ok: true, data: d };
+  }
+
   const resetEditor = async () => {
     if (operationRef.current) return;
+    if (ctxFailed) { showToast('خواندن اطلاعات گروه ناموفق بود؛ مودال را ببندید و دوباره باز کنید.', 'error'); return; }
     const seated = loadedAtRef.current;
     if (seated && textRef.current.trim()) {
       const ns = startTouchedRef.current ? startRef.current : seated;
@@ -387,14 +456,11 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
       operationRef.current = true;
       setBusy(true);
       try {
-        const res = await fetch('/api/follow', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ taskId, description: newText, dueDateTime: toWallISO(ns), endDateTime: toWallISO(ne), updateDescription: copyToDesc }),
-        });
-        const d = await res.json();
+        const result = await submitFollow({ description: newText, due: ns, end: ne, editingRow: null });
         if (currentTaskRef.current !== taskId) return;
-        if (!res.ok || !d.success || Number(d.taskId) !== Number(taskId)) {
-          showToast('ردیف جدید ثبت نشد: ' + (d.error || 'پاسخ نامعتبر'), 'error'); return;
+        if (!result.ok) {
+          if (result.code === 'GROUP_CHANGED') await load();
+          showToast('ردیف جدید ثبت نشد: ' + (result.message || result.error || 'پاسخ نامعتبر'), 'error'); return;
         }
         markSaved();
         await load();
@@ -407,25 +473,31 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
 
   const save = async () => {
     if (operationRef.current) return;
+    if (ctxFailed) { showToast('خواندن اطلاعات گروه ناموفق بود؛ مودال را ببندید و دوباره باز کنید.', 'error'); return; }
     if (!text.trim()) { showToast('متن پیگیری خالی است!', 'warn'); return; }
     const s = startRef.current;
     const e2 = endTouchedRef.current || rowTimesRef.current ? endRef.current : new Date();
     setEnd(e2);
     if (e2 < s) { showToast('زمان پایان نباید قبل از زمان شروع باشد.', 'error'); return; }
+    const editingRow = editingId ? ((rows || []).find((r) => Number(r.FollowID) === Number(editingId)) || { FollowID: editingId }) : null;
+    if (groupCtx?.group) {
+      if (editingId && (!editingRow || !editingRow.CanEditGroup || !editingRow.BatchID)) {
+        showToast('این سابقه مستقل قدیمی است و خودکار به سابقه گروهی تبدیل نمی‌شود؛ برای ثبت گروهی از «ردیف جدید» استفاده کنید.', 'error'); return;
+      }
+      if (!recipients?.length) { showToast('دست‌کم یک گیرنده از اعضای گروه انتخاب کنید.', 'warn'); return; }
+    }
     operationRef.current = true;
     setBusy(true);
     try {
-      const res = await fetch('/api/follow', {
-        method: editingId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...(editingId ? { followId: editingId } : {}), taskId, description: text, dueDateTime: toWallISO(s), endDateTime: toWallISO(e2), updateDescription: copyToDesc }),
-      });
-      const d = await res.json();
+      const result = await submitFollow({ description: text, due: s, end: e2, editingRow });
       if (currentTaskRef.current !== taskId) return;
-      if (!res.ok || !d.success || Number(d.taskId) !== Number(taskId)) {
-        showToast('پیگیری ذخیره نشد: ' + (d.error || 'پاسخ نامعتبر'), 'error'); return;
+      if (!result.ok) {
+        if (result.code === 'GROUP_CHANGED') await load();
+        showToast('پیگیری ذخیره نشد: ' + (result.message || result.error || 'پاسخ نامعتبر'), 'error'); return;
       }
       markSaved();
-      showToast('پیگیری ذخیره شد؛ زمان برنامه‌ای و زمان اتمام کار تغییر نکرد.', 'success');
+      if (groupCtx?.group) showToast(`پیگیری گروهی ذخیره شد (${result.data.recipientTaskIds?.length || 0} گیرنده)؛ زمان برنامه‌ای و زمان اتمام کار تغییر نکرد.`, 'success');
+      else showToast('پیگیری ذخیره شد؛ زمان برنامه‌ای و زمان اتمام کار تغییر نکرد.', 'success');
       await load();
       if (onSaved) onSaved();
     } catch { showToast('پاسخ ذخیره دریافت نشد؛ پیش از تکرار، فهرست را تازه‌سازی و بررسی کنید.', 'error'); }
@@ -434,7 +506,45 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
 
   const del = async () => {
     if (operationRef.current) return;
+    if (ctxFailed) { showToast('خواندن اطلاعات گروه ناموفق بود؛ مودال را ببندید و دوباره باز کنید.', 'error'); return; }
     if (!editingId) { showToast('ابتدا یک ردیف را انتخاب کنید.', 'warn'); return; }
+    if (groupCtx?.group) {
+      const row = (rows || []).find((r) => Number(r.FollowID) === Number(editingId));
+      if (!row?.CanEditGroup || !row.BatchID) {
+        showToast('این سابقه مستقل قدیمی است؛ حذف آن برای عضو گروه مجاز نیست و خودکار به سابقه گروهی تبدیل نمی‌شود.', 'error'); return;
+      }
+      setDeleteScope('task'); deleteScopeRef.current = 'task';
+      operationRef.current = true;
+      setBusy(true);
+      try {
+        const confirmed = await new Promise(resolve => setDeleteAsk({ resolve, followId: editingId, group: true }));
+        if (!confirmed || currentTaskRef.current !== taskId) return;
+        const scope = deleteScopeRef.current;
+        const payload = { groupId: Number(groupCtx.group.GroupID), taskId: Number(taskId), expectedGroupVersion: groupCtx.group.Version, batchId: row.BatchID, followId: editingId, deleteScope: scope };
+        const sig = JSON.stringify(payload);
+        if (!followRequestRef.current || followRequestRef.current.sig !== sig) {
+          let id = null;
+          try { id = globalThis.crypto?.randomUUID?.(); } catch { id = null; }
+          if (!id) id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); });
+          followRequestRef.current = { sig, id };
+        }
+        const res = await fetch('/api/task-groups/follow', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, requestId: followRequestRef.current.id }) });
+        const d = await res.json().catch(() => null);
+        if (currentTaskRef.current !== taskId) return;
+        if (!res.ok || !d?.success || !d.data || Number(d.data.taskId) !== Number(taskId) || d.data.batchId !== row.BatchID
+            || !Array.isArray(d.data.deletedTaskIds) || !d.data.deletedTaskIds.map(Number).includes(Number(taskId))) {
+          if (d?.code === 'GROUP_CHANGED') await load();
+          showToast('پیگیری حذف نشد: ' + (d?.error || 'پاسخ نامعتبر'), 'error'); return;
+        }
+        markSaved();
+        clearEditor();
+        await load();
+        showToast(scope === 'batch' ? 'کل سابقهٔ گروهی حذف شد.' : 'نسخهٔ این کار از سابقهٔ گروهی حذف شد.', 'success');
+        if (onSaved) onSaved();
+      } catch { showToast('پاسخ حذف دریافت نشد؛ فهرست را تازه‌سازی و بررسی کنید.', 'error'); }
+      finally { operationRef.current = false; setBusy(false); }
+      return;
+    }
     const selectedId = editingId;
     operationRef.current = true;
     setBusy(true);
@@ -476,7 +586,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
       onMouseDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) closeSafely(); }}>
       <div className="bg-[#CCE6DF] rounded-lg shadow-2xl w-[860px] max-w-full max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between px-6 py-3 border-b border-teal-700">
-          <h3 className="font-bold">سوابق پیگیری — کد کار: {taskId}{subject ? ` | ${subject}` : ''}</h3>
+          <h3 className="font-bold">سوابق پیگیری — کد کار: {taskId}{subject ? ` | ${subject}` : ''}{groupCtx?.group ? ` | گروه: ${groupCtx.group.Title}` : ''}</h3>
           <button onClick={closeSafely} className="text-xl">✕</button>
         </div>
 
@@ -537,17 +647,31 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
             </div>
           </div>
 
-          <label className="flex items-center gap-2 mt-3 cursor-pointer">
-            <input type="checkbox" checked={copyToDesc} onChange={(e) => setCopyToDesc(e.target.checked)} className="w-4 h-4" />
-            <span className="text-sm font-bold">کپی متن در شرح کار</span>
-          </label>
+          {groupCtx?.group && (
+            <div className="border border-teal-600 rounded-lg p-3 bg-[#e6f3ef] mt-3">
+              <div className="text-sm font-bold mb-1">پیگیری گروهی — {groupCtx.group.Title} ({(groupCtx.members || []).length} کار)</div>
+              <div className="text-xs text-gray-700 mb-2">گیرندگان را صریحاً انتخاب کنید؛ فقط اعضای دارای همگام‌سازی روشن قابل انتخاب‌اند و کار جاری هم می‌تواند مستثنا بماند.</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                {[...(groupCtx.members || [])].sort((a, b) => Number(a.TaskID) - Number(b.TaskID)).map((m) => {
+                  const mid = Number(m.TaskID); const eligible = isSyncOnMember(m);
+                  return (
+                    <label key={mid} className={`flex items-center gap-2 text-sm ${eligible ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}>
+                      <input type="checkbox" checked={recipients.includes(mid)} disabled={!eligible || busy}
+                        onChange={(e) => setRecipients((prev) => e.target.checked ? [...prev, mid] : prev.filter((x) => x !== mid))} className="w-4 h-4" />
+                      <span>{mid}{m.TaskTtl ? ` — ${m.TaskTtl}` : ''}{mid === Number(taskId) ? ' (کار جاری)' : ''}{!eligible ? ' (مستثنا از همگام‌سازی)' : ''}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="flex gap-2 mt-4">
-            <button onClick={save} disabled={busy} className="btn-success">
+            <button onClick={save} disabled={busy || ctxFailed} className="btn-success">
               {editingId ? 'ویرایش پیگیری' : 'ذخیره پیگیری'}
             </button>
-            <button onClick={del} disabled={busy} className="btn-danger">حذف ردیف پیگیری</button>
-            <button onClick={resetEditor} disabled={busy} className="btn-primary">ردیف جدید</button>
+            <button onClick={del} disabled={busy || ctxFailed} className="btn-danger">حذف ردیف پیگیری</button>
+            <button onClick={resetEditor} disabled={busy || ctxFailed} className="btn-primary">ردیف جدید</button>
           </div>
 
           <div className="mt-4 overflow-x-auto">
@@ -576,7 +700,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
                     className={editingId === r.FollowID ? 'bg-[#FC7470]' : ''}
                     style={{ cursor: 'pointer' }}
                   >
-                    <td>{r.FollowID}</td>
+                    <td title={r.IsGroupLinked ? 'سابقه گروهی' : (r.RequiresExplicitGrouping ? 'سابقه مستقل قدیمی؛ تبدیل خودکار نمی‌شود' : '')}>{r.FollowID}{r.IsGroupLinked ? ' 🧩' : ''}</td>
                     <td>{r.Description}</td>
                     <td>{fmtFa(r.DueDateTime)}</td>
                     <td>{fmtFa(r.EndDateTime)}</td>
@@ -599,7 +723,22 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
           <div role="dialog" aria-modal="true" aria-labelledby="follow-delete-title" dir="rtl"
             className="bg-[#CCE6DF] rounded-lg shadow-2xl p-6 w-[380px] max-w-full border border-red-300">
             <h4 id="follow-delete-title" className="font-bold text-red-800 mb-3">تأیید حذف پیگیری</h4>
-            <p className="mb-4">پیگیری کد {deleteAsk.followId} از کار {taskId} حذف شود؟</p>
+            {deleteAsk.group ? (
+              <>
+                <p className="mb-3">دامنهٔ حذف سابقهٔ گروهی کد {deleteAsk.followId} را انتخاب کنید:</p>
+                <div className="flex flex-col gap-2 mb-3">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm font-bold">
+                    <input type="radio" name="follow-delete-scope" checked={deleteScope === 'task'} onChange={() => { setDeleteScope('task'); deleteScopeRef.current = 'task'; }} className="w-4 h-4" />
+                    فقط نسخهٔ همین کار حذف شود (پیش‌فرض)
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer text-sm font-bold">
+                    <input type="radio" name="follow-delete-scope" checked={deleteScope === 'batch'} onChange={() => { setDeleteScope('batch'); deleteScopeRef.current = 'batch'; }} className="w-4 h-4" />
+                    کل سابقهٔ گروهی برای همهٔ گیرندگان حذف شود
+                  </label>
+                </div>
+                <p className="text-xs text-gray-700 mb-4">شرح کارها برنمی‌گردد؛ زمان‌بندی و وضعیت اتمام کار تغییر نمی‌کند.</p>
+              </>
+            ) : <p className="mb-4">پیگیری کد {deleteAsk.followId} از کار {taskId} حذف شود؟</p>}
             <div className="flex gap-3">
               <button type="button" className="btn-danger" onClick={() => { deleteAsk.resolve(true); setDeleteAsk(null); }}>حذف پیگیری</button>
               <button type="button" autoFocus className="btn-primary" onClick={() => { deleteAsk.resolve(false); setDeleteAsk(null); }}>انصراف</button>

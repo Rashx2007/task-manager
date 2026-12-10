@@ -8,6 +8,9 @@ const normalizeFa = (s) => String(s == null ? '' : s)
 const normCol = (col) =>
   `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(${col}, NCHAR(0x200C), N''), NCHAR(0x200F), N''), NCHAR(0x200E), N''), N'ي', N'ی'), N'ى', N'ی'), N'ك', N'ک')`;
 
+// شرح مؤثر کار: متن جدیدترین ردیف پیگیری همان کار، وگرنه شرح ذخیره‌شده.
+const EFFECTIVE_DESC = `COALESCE((SELECT TOP (1) f.Description FROM Follow_tbl f WHERE f.TaskID = tsk.TaskID ORDER BY f.DueDateTime DESC, f.FollowID DESC), tsk.Descriptions)`;
+
 const BASE_FROM = `FROM Tsk_tbl tsk
   LEFT JOIN Asset_Task_tbl atk ON tsk.TaskID = atk.TaskID
   LEFT JOIN Asset_2_tbl asset ON atk.AssetID = asset.AssetID
@@ -26,7 +29,7 @@ export async function POST(request) {
     if (String(b.quick || '').trim()) {
       const q = normalizeFa(b.quick);
       const qNum = /^\d+$/.test(q) ? Number(q) : 0;
-      conds.push(`(${normCol('tsk.TaskTtl')} LIKE ? OR ${normCol('tsk.Descriptions')} LIKE ? OR ${normCol('asset.AssetName')} LIKE ? OR ${normCol('asset.PropertyCode')} LIKE ? OR ${normCol('asset.Building')} LIKE ? OR ${normCol('asset.MapTag')} LIKE ? OR ${normCol('pApp.PersonName')} LIKE ? OR ${normCol('pFun.PersonName')} LIKE ? OR asset.AssetNumber = ?)`);
+      conds.push(`(${normCol('tsk.TaskTtl')} LIKE ? OR ${normCol(EFFECTIVE_DESC)} LIKE ? OR ${normCol('asset.AssetName')} LIKE ? OR ${normCol('asset.PropertyCode')} LIKE ? OR ${normCol('asset.Building')} LIKE ? OR ${normCol('asset.MapTag')} LIKE ? OR ${normCol('pApp.PersonName')} LIKE ? OR ${normCol('pFun.PersonName')} LIKE ? OR asset.AssetNumber = ?)`);
       params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, qNum);
     }
 
@@ -37,7 +40,7 @@ export async function POST(request) {
     if (String(b.requestNumber || '').trim()) { conds.push('(tsk.RequestNumber = ? OR tsk.RegisterNumber = ?)'); params.push(Number(b.requestNumber), Number(b.requestNumber)); }
     if (String(b.propertyCode || '').trim()) like('asset.PropertyCode', b.propertyCode);
     if (String(b.subject || '').trim()) like('tsk.TaskTtl', b.subject);
-    if (String(b.description || '').trim()) like('tsk.Descriptions', b.description);
+    if (String(b.description || '').trim()) like(EFFECTIVE_DESC, b.description);
     if (String(b.mechSystem || '').trim()) like('asset.MechSystem', b.mechSystem);
     if (String(b.assetName || '').trim()) like('asset.AssetName', b.assetName);
     if (String(b.assetNumber || '').trim()) { conds.push('(asset.AssetNumber = ?)'); params.push(Number(b.assetNumber)); }
@@ -73,7 +76,7 @@ export async function POST(request) {
 
     // ✅ فاز ۳: صفحه‌بندی اختیاری (بدون limit → رفتار قبلی)
     let sql = `SELECT DISTINCT tsk.TaskID, asset.AssetName, asset.AssetNumber, asset.Building, asset.Block, asset.Floor, asset.Entrance, asset.Location, asset.MechSystem,
-      tsk.TaskTtl, tsk.Descriptions, tsk.Complited, atk.AssetID,
+      tsk.TaskTtl, ${EFFECTIVE_DESC} AS Descriptions, tsk.Complited, atk.AssetID,
       TD.Submit_Date, TD.Priorities, TD.DueDateTime, TD.EndDateTime,
       pApp.PersonName AS ApplicantName, pFun.PersonName AS FunctorName
       ${BASE_FROM}

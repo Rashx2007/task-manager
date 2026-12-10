@@ -31,6 +31,10 @@ const BASE_FROM = `FROM Tsk_tbl tsk
   LEFT JOIN Persons_tbl pApp ON pApp.PersonID = af.ApplicantID
   LEFT JOIN Persons_tbl pFun ON pFun.PersonID = af.FunctorID`;
 
+// شرح مؤثر کار: متن جدیدترین ردیف پیگیری همان کار، وگرنه شرح ذخیره‌شده.
+const LATEST_FOLLOW_DESC = `(SELECT TOP (1) f.Description FROM Follow_tbl f WHERE f.TaskID = tsk.TaskID ORDER BY f.DueDateTime DESC, f.FollowID DESC)`;
+const EFFECTIVE_DESC = `COALESCE(${LATEST_FOLLOW_DESC}, tsk.Descriptions)`;
+
 // ✅ نگاشت کلید فیلتر ستونی → همان شرطی که کوئری دسکتاپ/جامع می‌سازد
 const COLUMN_FILTER_MAP = {
   TaskID:       { kind: 'eqNum', col: 'tsk.TaskID' },
@@ -42,7 +46,7 @@ const COLUMN_FILTER_MAP = {
   Entrance:     { kind: 'like',  col: 'asset.Entrance' },
   Location:     { kind: 'like',  col: 'asset.Location' },
   TaskTtl:      { kind: 'like',  col: 'tsk.TaskTtl' },
-  Descriptions: { kind: 'like',  col: 'tsk.Descriptions' },
+  Descriptions: { kind: 'like',  col: EFFECTIVE_DESC },
   Priorities:   { kind: 'eq',    col: 'TD.Priorities' },
   status:       { kind: 'status' },
 };
@@ -136,7 +140,7 @@ async function runLoad({ type, offset, limit, filters }) {
 
     // ✅ ردیف‌های صفحه، دقیقاً مثل جامع + صفحه‌بندی
     const rows = await query(`SELECT DISTINCT tsk.TaskID, asset.AssetName, asset.AssetNumber, asset.Building, asset.Block, asset.Floor, asset.Entrance, asset.Location, asset.MechSystem,
-      tsk.TaskTtl, tsk.Descriptions, tsk.Complited, atk.AssetID,
+      tsk.TaskTtl, ${EFFECTIVE_DESC} AS Descriptions, tsk.Complited, atk.AssetID,
       TD.Submit_Date, TD.Priorities, TD.DueDateTime, TD.EndDateTime, ${segCol},
       pApp.PersonName AS ApplicantName, pFun.PersonName AS FunctorName
       ${from}

@@ -17,7 +17,7 @@ function harness(type = 'daily') {
     PAGE_SIZE: 10, useCallback: (fn) => fn,
     setTasksLoading: (v) => { state.loading = v; }, setLoadError: (v) => { state.error = v; },
     setTasks: (v) => { state.rows = v; }, setTotalFiltered: (v) => { state.total = v; }, setNextSwitch: () => {},
-    sortSearchRows: (rows) => rows, applyClientFilters: (rows) => rows,
+    sortSearchRows: (rows) => rows, orderSearchRows: (rows) => rows, applyClientFilters: (rows) => rows,
     fetch: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
   });
   vm.runInContext(home.slice(a, b) + '\nthis.run = loadTasks;', c);

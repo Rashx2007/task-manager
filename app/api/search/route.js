@@ -9,6 +9,9 @@ const toEn = (s) =>
     .replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
     .trim();
 
+// شرح مؤثر کار: متن جدیدترین ردیف پیگیری همان کار، وگرنه شرح ذخیره‌شده.
+const EFFECTIVE_DESC = `COALESCE((SELECT TOP (1) f.Description FROM Follow_tbl f WHERE f.TaskID = tsk.TaskID ORDER BY f.DueDateTime DESC, f.FollowID DESC), tsk.Descriptions)`;
+
 // ✅ تاریخ امن: اگر قابل تجزیه بود Date (بدون تبدیل متنی)، وگرنه TRY_CAST
 const dateCond = (col, v, endOfDay) => {
   const d = new Date(v);
@@ -48,7 +51,7 @@ export async function POST(request) {
     }
 
     if (has(b.subject)) { c.push(`tsk.TaskTtl LIKE N'%' + ? + '%'`); params.push(String(b.subject)); }
-    if (has(b.description)) { c.push(`tsk.Descriptions LIKE N'%' + ? + '%'`); params.push(String(b.description)); }
+    if (has(b.description)) { c.push(`${EFFECTIVE_DESC} LIKE N'%' + ? + '%'`); params.push(String(b.description)); }
     if (has(b.assetName)) { c.push(`asset.AssetName LIKE N'%' + ? + '%'`); params.push(String(b.assetName)); }
     if (has(b.building)) { c.push(`asset.Building LIKE N'%' + ? + '%'`); params.push(String(b.building)); }
     if (has(b.block)) { c.push(`asset.Block LIKE N'%' + ? + '%'`); params.push(String(b.block)); }
@@ -83,7 +86,7 @@ export async function POST(request) {
     const rows = await query(
       `SELECT DISTINCT tsk.TaskID, ${segCol}, asset.AssetName, asset.AssetNumber, asset.Building,
               asset.Block, asset.Floor, asset.Entrance, asset.Location, asset.MechSystem,
-              tsk.TaskTtl, tsk.Descriptions, tsk.Complited, TD.Priorities,
+              tsk.TaskTtl, ${EFFECTIVE_DESC} AS Descriptions, tsk.Complited, TD.Priorities,
               TD.Submit_Date, TD.DueDateTime, TD.EndDateTime,
               pur.RequestNumber, pur.RegisterNumber, pur.Buyer, pur.Status
        FROM Tsk_tbl tsk

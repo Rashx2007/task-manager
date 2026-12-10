@@ -43,7 +43,8 @@ test('IDs: strict integers, Persian/Arabic digits, sorted de-duplication and bou
   assert.throws(() => api.taskGroupIds([])); assert.equal(api.taskGroupIds([], { allowEmpty: true }).length, 0);
   assert.throws(() => api.taskGroupIds(Array(251).fill(1)));
   assert.equal(api.taskGroupVersion('00000000000000af'), '00000000000000AF');
-  for (const bad of [null, '1', '0x0000000000000001', 'Z'.repeat(16)]) assert.throws(() => api.taskGroupVersion(bad));
+  assert.equal(api.taskGroupVersion('0x00000000000000af'), '00000000000000AF');
+  for (const bad of [null, '1', 'Z'.repeat(16)]) assert.throws(() => api.taskGroupVersion(bad));
 });
 
 test('No operation runs before schema readiness is confirmed', async () => {

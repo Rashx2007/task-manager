@@ -28,7 +28,7 @@ export default function RescheduleStartModal({ onCancel, onConfirm }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" dir="rtl">
       <div className="bg-white rounded-lg shadow-xl p-5 w-[34rem] max-w-[95vw]">
-        <h3 className="font-bold mb-1">مرتب‌سازی بدون کارهای زمان ثابت</h3>
+        <h3 className="font-bold mb-1">بازچینی کارهای غیر زمان ثابت</h3>
         <p className="text-xs text-gray-600 mb-3">زمان شروع اولین کار را مشخص کنید؛ دقیقهٔ شروع به ضریب ۵ رُند می‌شود و ساعات و روزهای کاری رعایت می‌گردد.</p>
         <div className="border border-teal-600 rounded-lg p-3 bg-[#e6f3ef]">
           <label className="block text-sm font-bold mb-1">زمان شروع</label>

@@ -129,3 +129,54 @@ test('Toggling only follow-up SyncEnabled changes neither fixed nor non-fixed ta
     assert.deepEqual(excepted, enabled);
   }
 });
+
+// تنظیمات واقعی کاربر: کار ۸ تا ۱۳، بدون بازهٔ استراحت جدا (restStart = restEnd = endWork = 13:00)؛ بزرگ‌ترین پنجره ۵ ساعت.
+const dayWindow = {
+  adjustStart: (date) => { const x = new Date(date); if (x.getUTCHours() >= 13) { x.setUTCDate(x.getUTCDate() + 1); x.setUTCHours(8, 0, 0, 0); } else if (x.getUTCHours() < 8) x.setUTCHours(8, 0, 0, 0); return x; },
+  windowEndAt: (date) => { const x = new Date(date); x.setUTCHours(13, 0, 0, 0); return x; },
+  maxWindowMs: 5 * 3600000,
+};
+
+test('Long urgent task (6h from 09:45) splits at the work-window end instead of ending at 15:45', () => {
+  const longTask = task(49939, { Priorities: '0.آنی', Durationtime: '06:00:00' });
+  const result = plan({ tasks: [longTask], startAt: '2026-12-12 09:45:00', ...dayWindow });
+  const placed = at(result, 49939);
+  assert.equal(placed.startLocal, '2026-12-12 09:45:00');
+  assert.equal(placed.endLocal, '2026-12-12 13:00:00'); // ردیف اصلی = قطعهٔ اول
+  assert.deepEqual(placed.segments, [
+    { startLocal: '2026-12-12 09:45:00', endLocal: '2026-12-12 13:00:00', durationMs: 195 * 60000 },
+    { startLocal: '2026-12-13 08:00:00', endLocal: '2026-12-13 10:45:00', durationMs: 165 * 60000 },
+  ]);
+  assert.equal(placed.durationMs, 6 * 3600000);
+});
+
+test('Task no longer than the largest window is moved whole to the next window, not split (legacy semantics)', () => {
+  const medium = task(1, { Priorities: '0.آنی', Durationtime: '04:00:00' });
+  const result = plan({ tasks: [medium], startAt: '2026-12-12 10:00:00', ...dayWindow });
+  const placed = at(result, 1);
+  assert.equal(placed.startLocal, '2026-12-13 08:00:00');
+  assert.equal(placed.endLocal, '2026-12-13 12:00:00');
+  assert.equal(placed.segments.length, 1);
+});
+
+test('Smaller later task backfills the gap before a fixed task instead of idling (legacy queue scan)', () => {
+  const big = task(1, { Priorities: '0.آنی', Durationtime: '03:00:00' });
+  const small = task(2, { Priorities: '5.خیلی کم', Durationtime: '01:00:00' });
+  const blocker = fixed(9, '2026-12-12 10:00:00', '2026-12-12 11:00:00');
+  const result = plan({ tasks: [big, small, blocker], startAt: '2026-12-12 08:00:00', ...dayWindow });
+  // کار بزرگ ۸ تا ۱۱ با ثابت ۱۰ تا ۱۱ تداخل دارد و قبل از ۱۳ هم بعد از ثابت جا نمی‌شود؛
+  // کار کوچک جای خالی ۸ تا ۹ را پر می‌کند و کار بزرگ کامل به روز کاری بعد می‌رود.
+  assert.equal(at(result, 2).startLocal, '2026-12-12 08:00:00');
+  assert.equal(at(result, 2).endLocal, '2026-12-12 09:00:00');
+  assert.equal(at(result, 1).startLocal, '2026-12-13 08:00:00');
+  assert.equal(at(result, 1).endLocal, '2026-12-13 11:00:00');
+});
+
+test('Without windowEndAt the core keeps its previous single-interval behavior (split-preview callers)', () => {
+  const longTask = task(49939, { Priorities: '0.آنی', Durationtime: '06:00:00' });
+  const result = plan({ tasks: [longTask], startAt: '2026-12-12 09:45:00', adjustStart: dayWindow.adjustStart });
+  const placed = at(result, 49939);
+  assert.deepEqual(placed.segments, [
+    { startLocal: '2026-12-12 09:45:00', endLocal: '2026-12-12 15:45:00', durationMs: 6 * 3600000 },
+  ]);
+});

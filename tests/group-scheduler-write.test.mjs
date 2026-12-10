@@ -16,7 +16,7 @@ function fixture(grouped = true) {
     members: grouped ? [1, 2].map(TaskID => ({ TaskID, GroupID: 1, LeftAt: null, SyncEnabled: 1, MemberID: String(TaskID), MemberVersion: version })) : [],
     tasks: [1, 2, 3].map(TaskID => ({ TaskID, Complited: 0, Priorities: '3.متوسط', FixedDueTime: 0, Submit_Date: '2026-10-25 08:00:00', LastFollow: null })),
     times: [1, 2, 3].map(TaskID => ({ TaskID, TimeDateID: TaskID, Priorities: '3.متوسط', FixedDueTime: 0, Durationtime: '01:00:00', DueDateTime: `2026-10-26 ${TaskID === 3 ? '09' : '08'}:00:00`, EndDateTime: `2026-10-26 ${TaskID === 3 ? '10' : '09'}:00:00` })),
-    follows: [], batches: [], links: [], operations: [], ready: true,
+    follows: [], batches: [], links: [], operations: [], segments: [], ready: true,
   };
 }
 async function harness(initial = fixture(), options = {}) {
@@ -68,6 +68,10 @@ async function harness(initial = fixture(), options = {}) {
     }
     if (sql.includes('group-split-reschedule:time')) {const [due,end,tid,beforeStart,beforeEnd]=params;const t=time(tid);if(options.failTime || !t || t.DueDateTime!==beforeStart || t.EndDateTime!==beforeEnd)return [];Object.assign(t,{DueDateTime:due,EndDateTime:end});return [{TaskID:tid}];}
     if (sql.includes('group-split-reschedule:touch-other')) {const g=data.groups.find(g=>g.GroupID===params[0]&&g.Version===params[1]&&g.IsActive===1);if(!g || options.staleOther)return [];g.Version=(BigInt('0x'+g.Version)+1n).toString(16).padStart(16,'0').toUpperCase();return [{Version:g.Version}];}
+    if (sql.includes('scheduler:segments-exists')) return [{ id: options.noSegmentTable ? null : 1 }];
+    if (sql.includes('scheduler:segments-load')) return (data.segments || []).filter(s => params.includes(s.TaskID)).map(r => ({ ...r }));
+    if (sql.includes('scheduler:segments-clear')) { data.segments = (data.segments || []).filter(s => s.TaskID !== params[0]); return []; }
+    if (sql.includes('scheduler:segments-insert')) { (data.segments ||= []).push({ TaskID: params[0], SegNo: params[1], DueDateTime: params[2], EndDateTime: params[3] }); return []; }
     if (sql.includes('scheduler:owner')) return data.tasks.filter(r => r.TaskID === params[0]).map(r => ({ ...r }));
     if (sql.includes('scheduler:tasks')) return data.tasks.filter(r => r.Complited === 0 || data.members.some(m => m.TaskID === r.TaskID && m.LeftAt === null)).flatMap(r => {
       const rows = data.times.filter(t => t.TaskID === r.TaskID);
@@ -204,13 +208,26 @@ test('Duplicate timedate rows or incomplete current membership reject planning b
 test('No-group scheduler uses legacy serial scheduling on the transaction executor', async () => {
   const h = await harness(fixture(false)); assert.equal(await h.api.rescheduleTasks(),3); assert.equal(h.data().times[0].DueDateTime,'2026-10-26 08:00:00'); assert.equal(h.data().times[1].DueDateTime,'2026-10-26 09:00:00'); assert.equal(h.data().times[2].DueDateTime,'2026-10-26 10:00:00');
 });
+test('Grouped long task is reported once and stores segment 2 for every member', async () => {
+  const f = fixture(); for (const i of [0,1]) { f.times[i].Durationtime = '06:00:00'; f.times[i].EndDateTime = '2026-10-26 14:00:00'; }
+  const h = await harness(f); const report = { skipped: [], split: [] };
+  await h.api.rescheduleTasks(null, report);
+  assert.equal(report.split.length, 1);
+  assert.equal(report.split[0].segments.length, 2);
+  assert.deepEqual(h.data().segments.map(s => s.TaskID).sort((a,b) => a-b), [1,2]);
+  assert.equal(h.data().segments[0].SegNo, 2);
+  assert.equal(h.data().times[0].EndDateTime, '2026-10-26 12:00:00');
+});
+test('Split without TaskSegment_tbl fails closed instead of truncating the long task', async () => {
+  const f = fixture(); for (const i of [0,1]) { f.times[i].Durationtime = '06:00:00'; f.times[i].EndDateTime = '2026-10-26 14:00:00'; }
+  const h = await harness(f, { noSegmentTable: true });
+  await assert.rejects(h.api.rescheduleTasks(null, { skipped: [], split: [] }), code('SEGMENT_TABLE_MISSING'));
+  assert.deepEqual(h.data().times[0], f.times[0]);
+});
 test('No-group manual fixed save preserves legacy result and transaction', async () => {
   const h=await harness(fixture(false)); const r=await h.api.saveTaskSchedule({taskId:1,priority:FIXED,startLocal:'2026-10-26 10:00:00',endLocal:'2026-10-26 11:00:00'}); assert.equal(r.success,true); assert.equal(r.due,'2026-10-26 10:00:00'); assert.equal(h.stats().commits,1);
 });
-test('No-group secondary route receives only the transaction executor', async () => {
-  const h=await harness(fixture(false)); let called=false; assert.equal(await h.api.updateTaskSchedule(async tx=>{called=true;return (await tx('SELECT TaskID, Priorities FROM Tsk_tbl ORDER BY DueDateTime')).length;}),3); assert.equal(called,true);
-  const g=await harness(); await g.api.updateTaskSchedule(()=>{throw Error('wrong legacy path');});
-});
+// مسیر update-schedule حذف شده است؛ دکمهٔ «بارگذاری مجدد صفحه» فقط رفرش فرانت است و سرویس زمان‌بندی ندارد.
 test('No-group priority normalizer and automatic increase use legacy-compatible audit', async () => {
   const f=fixture(false); f.tasks[0].Priorities='3'; f.times[0].Priorities='3'; f.tasks[0].Submit_Date='2026-10-01 08:00:00'; const h=await harness(f); assert.equal(await h.api.correctTaskPriorities(),1); assert.equal(await h.api.increaseTaskPriorities(),1); assert.equal(h.data().follows.length,1); assert.equal(h.data().batches.length,0);
 });

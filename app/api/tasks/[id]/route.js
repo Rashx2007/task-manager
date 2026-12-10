@@ -8,14 +8,20 @@ export async function GET(request, { params }) {
   try {
     const rows = await query(
       `SELECT tsk.*, COALESCE(atk.AssetID, tsk.AssetID) AS ResolvedAssetID,
-      TD.DueDateTime AS TDDue, TD.EndDateTime AS TDEnd, TD.Priorities AS TDP, TD.FixedDueTime AS TDF
+      TD.DueDateTime AS TDDue, TD.EndDateTime AS TDEnd, TD.Priorities AS TDP, TD.FixedDueTime AS TDF,
+      (SELECT TOP (1) f.Description FROM Follow_tbl f WHERE f.TaskID = tsk.TaskID ORDER BY f.DueDateTime DESC, f.FollowID DESC) AS LatestFollowDescription
       FROM Tsk_tbl tsk
       LEFT JOIN Asset_Task_tbl atk ON tsk.TaskID = atk.TaskID
       LEFT JOIN TimeDate_tbl TD ON TD.TaskID = tsk.TaskID
       WHERE tsk.TaskID = ?`,
       [Number(id)],
     );
-    return NextResponse.json({ success: true, data: rows[0] || null });
+    const row = rows[0] || null;
+    if (row) {
+      if (row.LatestFollowDescription != null) row.Descriptions = row.LatestFollowDescription;
+      delete row.LatestFollowDescription;
+    }
+    return NextResponse.json({ success: true, data: row });
   } catch (e) {
     return NextResponse.json(
       { success: false, error: e.message },

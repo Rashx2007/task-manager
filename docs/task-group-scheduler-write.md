@@ -15,7 +15,7 @@
 | POST /api/move-fixed | success, rescheduled |
 | POST /api/correct-priorities | success, corrected |
 | POST /api/priority-increase | success, changed |
-| POST /api/update-schedule | success, updated |
+| (حذف شده) POST /api/update-schedule | — دکمهٔ «بارگذاری مجدد صفحه» فقط رفرش فرانت است و زمان‌بندی را تغییر نمی‌دهد |
 
 ## قواعد گروه
 
