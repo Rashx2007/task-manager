@@ -230,6 +230,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
   currentTaskRef.current = taskId;
   const loadSequenceRef = useRef(0);
   const [deleteAsk, setDeleteAsk] = useState(null);
+  const [submitAsk, setSubmitAsk] = useState(null);
   const [deleteScope, setDeleteScope] = useState('task');
   const deleteScopeRef = useRef('task');
   const closeSafely = () => {
@@ -338,6 +339,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
     const h = (e) => {
       if (e.key !== 'Escape') return;
       if (deleteAsk) { deleteAsk.resolve(false); setDeleteAsk(null); return; }
+      if (submitAsk) { submitAsk.resolve(false); setSubmitAsk(null); return; }
       if (operationRef.current) return;
       if (openClock) {
         setOpenClock(null);
@@ -347,7 +349,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
     };
     window.addEventListener('keydown', h);
     return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', h); };
-  }, [onClose, openClock, deleteAsk]);
+  }, [onClose, openClock, deleteAsk, submitAsk]);
 
   const setCaret = (pos) => requestAnimationFrame(() => {
     const ta = taRef.current;
@@ -444,6 +446,12 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
     return { ok: true, data: d };
   }
 
+  const confirmExcludedSkipped = async () => {
+    const ids = (groupCtx?.members || []).filter((m) => !isSyncOnMember(m)).map((m) => Number(m.TaskID));
+    if (!ids.length) return true;
+    return new Promise(resolve => setSubmitAsk({ resolve, ids }));
+  };
+
   const resetEditor = async () => {
     if (operationRef.current) return;
     if (ctxFailed) { showToast('خواندن اطلاعات گروه ناموفق بود؛ مودال را ببندید و دوباره باز کنید.', 'error'); return; }
@@ -453,6 +461,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
       const ne = endTouchedRef.current ? endRef.current : new Date();
       if (ne < ns) { showToast('زمان پایان نباید قبل از زمان شروع باشد.', 'error'); return; }
       const newText = textRef.current.replace(/\u200F?✏ \d{4}\.\d{2}\.\d{2}/, shamsiStampOf(ns));
+      if (groupCtx?.group && !(await confirmExcludedSkipped())) return;
       operationRef.current = true;
       setBusy(true);
       try {
@@ -485,6 +494,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
         showToast('این سابقه مستقل قدیمی است و خودکار به سابقه گروهی تبدیل نمی‌شود؛ برای ثبت گروهی از «ردیف جدید» استفاده کنید.', 'error'); return;
       }
       if (!recipients?.length) { showToast('دست‌کم یک گیرنده از اعضای گروه انتخاب کنید.', 'warn'); return; }
+      if (!(await confirmExcludedSkipped())) return;
     }
     operationRef.current = true;
     setBusy(true);
@@ -520,6 +530,10 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
         const confirmed = await new Promise(resolve => setDeleteAsk({ resolve, followId: editingId, group: true }));
         if (!confirmed || currentTaskRef.current !== taskId) return;
         const scope = deleteScopeRef.current;
+        const originMember = (groupCtx.members || []).find((m) => Number(m.TaskID) === Number(taskId));
+        if (scope === 'task' && originMember && !isSyncOnMember(originMember)) {
+          showToast('این کار از همگام‌سازی مستثناست؛ حذف روی آن اعمال نمی‌شود.', 'error'); return;
+        }
         const payload = { groupId: Number(groupCtx.group.GroupID), taskId: Number(taskId), expectedGroupVersion: groupCtx.group.Version, batchId: row.BatchID, followId: editingId, deleteScope: scope };
         const sig = JSON.stringify(payload);
         if (!followRequestRef.current || followRequestRef.current.sig !== sig) {
@@ -532,7 +546,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
         const d = await res.json().catch(() => null);
         if (currentTaskRef.current !== taskId) return;
         if (!res.ok || !d?.success || !d.data || Number(d.data.taskId) !== Number(taskId) || d.data.batchId !== row.BatchID
-            || !Array.isArray(d.data.deletedTaskIds) || !d.data.deletedTaskIds.map(Number).includes(Number(taskId))) {
+            || !Array.isArray(d.data.deletedTaskIds) || (scope === 'task' && !d.data.deletedTaskIds.map(Number).includes(Number(taskId)))) {
           if (d?.code === 'GROUP_CHANGED') await load();
           showToast('پیگیری حذف نشد: ' + (d?.error || 'پاسخ نامعتبر'), 'error'); return;
         }
@@ -580,6 +594,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
   };
 
   const inp = 'search-input w-full';
+  const excludedIds = (groupCtx?.members || []).filter((m) => !isSyncOnMember(m)).map((m) => Number(m.TaskID));
 
   return (
     <div className="fixed inset-0 bg-black/60 z-[10000] flex items-center justify-center p-4"
@@ -717,6 +732,20 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
           <button onClick={closeSafely} className="btn-danger">بستن</button>
         </div>
       </div>
+      {submitAsk && (
+        <div className="fixed inset-0 z-[10003] bg-black/60 flex items-center justify-center p-4"
+          onMouseDown={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-labelledby="follow-submit-title" dir="rtl"
+            className="bg-[#CCE6DF] rounded-lg shadow-2xl p-6 w-[380px] max-w-full border border-red-300">
+            <h4 id="follow-submit-title" className="font-bold text-red-800 mb-3">تأیید انجام عملیات</h4>
+            <p className="mb-4">اعضای مستثنی از همگام‌سازی (کد {(submitAsk.ids || []).join('، ')}): این عملیات روی آن‌ها اعمال نمی‌شود. ادامه داده شود؟</p>
+            <div className="flex gap-3">
+              <button type="button" className="btn-danger" onClick={() => { submitAsk.resolve(true); setSubmitAsk(null); }}>انجام عملیات</button>
+              <button type="button" autoFocus className="btn-primary" onClick={() => { submitAsk.resolve(false); setSubmitAsk(null); }}>انصراف</button>
+            </div>
+          </div>
+        </div>
+      )}
       {deleteAsk && (
         <div className="fixed inset-0 z-[10003] bg-black/60 flex items-center justify-center p-4"
           onMouseDown={(e) => e.stopPropagation()}>
@@ -737,6 +766,9 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
                   </label>
                 </div>
                 <p className="text-xs text-gray-700 mb-4">شرح کارها برنمی‌گردد؛ زمان‌بندی و وضعیت اتمام کار تغییر نمی‌کند.</p>
+                {deleteScope === 'batch' && excludedIds.length > 0 && (
+                  <p className="text-xs text-red-800 mb-4">اعضای مستثنی از همگام‌سازی (کد {excludedIds.join('، ')}): روی آن‌ها اعمال نمی‌شود و نسخه‌شان باقی می‌ماند.</p>
+                )}
               </>
             ) : <p className="mb-4">پیگیری کد {deleteAsk.followId} از کار {taskId} حذف شود؟</p>}
             <div className="flex gap-3">

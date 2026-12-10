@@ -17,6 +17,7 @@ import SettingsModal from "@/components/SettingsModal";
 import FolderModal from "@/components/FolderModal";
 import RescheduleStartModal from "@/components/RescheduleStartModal";
 import GroupCreateModal from "@/components/GroupCreateModal";
+import AddToGroupModal from "@/components/AddToGroupModal";
 import { placeRules, normalizeFa, normalizeDigits } from "@/lib/assetRules";
 import { showToast, showConfirm } from "@/lib/toast";
 
@@ -88,6 +89,7 @@ export default function Home() {
   const [groupMode, setGroupMode] = useState(false);
   const [groupIds, setGroupIds] = useState([]);
   const [showGroupModal, setShowGroupModal] = useState(false);
+  const [showAddToGroupModal, setShowAddToGroupModal] = useState(false);
   const toggleGroupId = (id) => setGroupIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const cancelGroup = () => { setGroupMode(false); setGroupIds([]); setShowGroupModal(false); };
   const [groupLabels, setGroupLabels] = useState({});
@@ -105,6 +107,10 @@ export default function Home() {
     if (!groupMode) { setGroupMode(true); showToast("کارهای موردنظر را تیک بزنید و دوباره روی «ثبت گروه» بزنید.", "info"); return; }
     if (groupIds.length < 2) { showToast("حداقل دو کار انتخاب کنید.", "warn"); return; }
     setShowGroupModal(true);
+  };
+  const handleAddToGroup = () => {
+    if (groupIds.length < 1) { showToast("دست‌کم یک کار انتخاب کنید.", "warn"); return; }
+    setShowAddToGroupModal(true);
   };
   // ✅ آیا جدول فعلاً نتیجهٔ جستجو را نشان می‌دهد؟
   const [isSearchView, setIsSearchView] = useState(false);
@@ -750,6 +756,7 @@ export default function Home() {
           onSettings={() => setShowSettings(true)}
           onReschedule={handleReschedule}
           onGroup={handleGroup}
+          onAddToGroup={handleAddToGroup}
           onGroupCancel={cancelGroup}
           groupMode={groupMode}
           groupCount={groupIds.length}
@@ -960,6 +967,10 @@ export default function Home() {
       {showGroupModal && (
         <GroupCreateModal taskIds={groupIds} titles={Object.fromEntries(tasks.map((t) => [Number(t.TaskID), t.TaskTtl]))} onCancel={() => setShowGroupModal(false)}
           onCreated={() => { cancelGroup(); showToast("گروه ساخته شد.", "success"); setReloadKey((k) => k + 1); }} />
+      )}
+      {showAddToGroupModal && groupIds.length >= 1 && (
+        <AddToGroupModal taskIds={groupIds} onCancel={() => setShowAddToGroupModal(false)}
+          onAdded={(data) => { const n = data?.addedTaskIds?.length || groupIds.length; setShowAddToGroupModal(false); cancelGroup(); showToast(`${n} کار به گروه اضافه شد.`, "success"); setReloadKey((k) => k + 1); }} />
       )}
       {showRescheduleStart && (
         <RescheduleStartModal onCancel={() => setShowRescheduleStart(false)} onConfirm={doReschedule} />
