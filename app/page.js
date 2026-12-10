@@ -18,8 +18,9 @@ import FolderModal from "@/components/FolderModal";
 import RescheduleStartModal from "@/components/RescheduleStartModal";
 import GroupCreateModal from "@/components/GroupCreateModal";
 import AddToGroupModal from "@/components/AddToGroupModal";
+import LeaveGroupModal from "@/components/LeaveGroupModal";
 import { placeRules, normalizeFa, normalizeDigits } from "@/lib/assetRules";
-import { showToast, showConfirm } from "@/lib/toast";
+import { showToast, showConfirm, showPersistentToast } from "@/lib/toast";
 
 // کل نتایج جستجو باید پیش از slice مرتب شوند، نه فقط ردیف‌های هر صفحه.
 const sortSearchRows = (rows) => [...(rows || [])].sort(
@@ -90,6 +91,8 @@ export default function Home() {
   const [groupIds, setGroupIds] = useState([]);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [showAddToGroupModal, setShowAddToGroupModal] = useState(false);
+  const [showLeaveGroupModal, setShowLeaveGroupModal] = useState(false);
+  const [showDissolveGroupModal, setShowDissolveGroupModal] = useState(false);
   const toggleGroupId = (id) => setGroupIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const cancelGroup = () => { setGroupMode(false); setGroupIds([]); setShowGroupModal(false); };
   const [groupLabels, setGroupLabels] = useState({});
@@ -111,6 +114,22 @@ export default function Home() {
   const handleAddToGroup = () => {
     if (groupIds.length < 1) { showToast("دست‌کم یک کار انتخاب کنید.", "warn"); return; }
     setShowAddToGroupModal(true);
+  };
+  const handleLeaveGroup = () => {
+    if (groupIds.length < 1) { showToast("دست‌کم یک کار انتخاب کنید.", "warn"); return; }
+    const gid = groupLabels[String(groupIds[0])]?.GroupID;
+    if (!gid || groupIds.some((id) => groupLabels[String(id)]?.GroupID !== gid)) {
+      showToast("همهٔ کارهای انتخاب‌شده باید عضو جاری یک گروه باشند.", "warn"); return;
+    }
+    setShowLeaveGroupModal(true);
+  };
+  const handleDissolveGroup = () => {
+    if (groupIds.length < 1) { showToast("دست‌کم یک عضو گروه انتخاب کنید.", "warn"); return; }
+    const gid = groupLabels[String(groupIds[0])]?.GroupID;
+    if (!gid || groupIds.some((id) => groupLabels[String(id)]?.GroupID !== gid)) {
+      showToast("همهٔ کارهای انتخاب‌شده باید عضو جاری یک گروه باشند.", "warn"); return;
+    }
+    setShowDissolveGroupModal(true);
   };
   // ✅ آیا جدول فعلاً نتیجهٔ جستجو را نشان می‌دهد؟
   const [isSearchView, setIsSearchView] = useState(false);
@@ -558,6 +577,7 @@ export default function Home() {
     if (reschedulePendingRef.current) return;
     reschedulePendingRef.current = true;
     setShowRescheduleStart(false);
+    const dismissProgress = showPersistentToast("در حال انجام عملیات بازچینی ... لطفاً منتظر بمانید.", "info");
     try {
       const res = await fetch("/api/reschedule", {
         method: "POST",
@@ -581,6 +601,7 @@ export default function Home() {
     } catch {
       showToast("خطا در ارتباط با سرور", "error");
     } finally {
+      dismissProgress();
       reschedulePendingRef.current = false;
     }
   };
@@ -757,6 +778,8 @@ export default function Home() {
           onReschedule={handleReschedule}
           onGroup={handleGroup}
           onAddToGroup={handleAddToGroup}
+          onLeaveGroup={handleLeaveGroup}
+          onDissolveGroup={handleDissolveGroup}
           onGroupCancel={cancelGroup}
           groupMode={groupMode}
           groupCount={groupIds.length}
@@ -966,11 +989,19 @@ export default function Home() {
       )}
       {showGroupModal && (
         <GroupCreateModal taskIds={groupIds} titles={Object.fromEntries(tasks.map((t) => [Number(t.TaskID), t.TaskTtl]))} onCancel={() => setShowGroupModal(false)}
-          onCreated={() => { cancelGroup(); showToast("گروه ساخته شد.", "success"); setReloadKey((k) => k + 1); }} />
+          onCreated={(data) => { cancelGroup(); showToast("گروه ساخته شد.", "success"); setReloadKey((k) => k + 1); doReschedule(data?.rescheduleStartLocal || null); }} />
       )}
       {showAddToGroupModal && groupIds.length >= 1 && (
         <AddToGroupModal taskIds={groupIds} onCancel={() => setShowAddToGroupModal(false)}
-          onAdded={(data) => { const n = data?.addedTaskIds?.length || groupIds.length; setShowAddToGroupModal(false); cancelGroup(); showToast(`${n} کار به گروه اضافه شد.`, "success"); setReloadKey((k) => k + 1); }} />
+          onAdded={(data) => { const n = data?.addedTaskIds?.length || groupIds.length; setShowAddToGroupModal(false); cancelGroup(); showToast(`${n} کار به گروه اضافه شد.`, "success"); setReloadKey((k) => k + 1); doReschedule(data?.rescheduleStartLocal || null); }} />
+      )}
+      {showLeaveGroupModal && groupIds.length >= 1 && groupLabels[String(groupIds[0])]?.GroupID && (
+        <LeaveGroupModal taskIds={groupIds} groupId={groupLabels[String(groupIds[0])].GroupID} originTaskId={groupIds[0]} onCancel={() => setShowLeaveGroupModal(false)}
+          onDone={(data) => { const n = data?.leftTaskIds?.length || groupIds.length; setShowLeaveGroupModal(false); cancelGroup(); showToast(`${n} کار از گروه خارج شد.`, "success"); setReloadKey((k) => k + 1); doReschedule(data?.rescheduleStartLocal || null); }} />
+      )}
+      {showDissolveGroupModal && groupIds.length >= 1 && groupLabels[String(groupIds[0])]?.GroupID && (
+        <LeaveGroupModal dissolve taskIds={groupIds} groupId={groupLabels[String(groupIds[0])].GroupID} originTaskId={groupIds[0]} onCancel={() => setShowDissolveGroupModal(false)}
+          onDone={(data) => { const n = data?.leftTaskIds?.length || groupIds.length; setShowDissolveGroupModal(false); cancelGroup(); showToast(`گروه منحل شد؛ ${n} کار مستقل شدند.`, "success"); setReloadKey((k) => k + 1); doReschedule(data?.rescheduleStartLocal || null); }} />
       )}
       {showRescheduleStart && (
         <RescheduleStartModal onCancel={() => setShowRescheduleStart(false)} onConfirm={doReschedule} />

@@ -1,6 +1,6 @@
 //components/AddToGroupModal.jsx
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 const post = async (body) => {
   const res = await fetch('/api/task-groups/create', {
@@ -38,6 +38,15 @@ const BLOCKER_TEXT = {
 export default function AddToGroupModal({ taskIds: taskIdsProp, taskId, onCancel, onAdded }) {
   const ids = (taskIdsProp?.length ? taskIdsProp : taskId != null ? [taskId] : []).map(Number);
   const [groupIdInput, setGroupIdInput] = useState('');
+  const [groups, setGroups] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/task-groups/list', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => { if (alive && d?.success && Array.isArray(d.data)) setGroups(d.data); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -65,9 +74,17 @@ export default function AddToGroupModal({ taskIds: taskIdsProp, taskId, onCancel
       <div className="bg-white rounded-lg shadow-xl p-5 w-[34rem] max-w-[95vw]">
         <h3 className="font-bold mb-1">افزودن کار به گروه موجود</h3>
         <p className="text-xs text-gray-600 mb-3">{ids.length} کار انتخاب شده است: {ids.join('، ')}. این کارها با برنامهٔ مشترک گروه همسان می‌شوند و همگام‌سازی پیگیری برای آن‌ها روشن خواهد بود.</p>
-        <label className="block text-sm font-bold mb-1">شناسهٔ گروه</label>
-        <input className="search-input w-full mb-3" dir="ltr" inputMode="numeric" value={groupIdInput}
-          onChange={(e) => { setGroupIdInput(e.target.value); setPreview(null); }} placeholder="مثلاً 5" />
+        <label className="block text-sm font-bold mb-1">گروه مقصد</label>
+        {groups.length ? (
+          <select className="search-input w-full mb-3" value={groupIdInput}
+            onChange={(e) => { setGroupIdInput(e.target.value); setPreview(null); }}>
+            <option value="">انتخاب گروه...</option>
+            {groups.map((g) => <option key={g.GroupID} value={g.GroupID}>{g.GroupID} - {g.Title} ({g.MemberCount} عضو)</option>)}
+          </select>
+        ) : (
+          <input className="search-input w-full mb-3" dir="ltr" inputMode="numeric" value={groupIdInput}
+            onChange={(e) => { setGroupIdInput(e.target.value); setPreview(null); }} placeholder="مثلاً 5" />
+        )}
         {error && <p role="alert" className="text-red-800 text-sm mb-2">{error}</p>}
         {preview && (
           <div className="border rounded p-2 text-sm mb-2 bg-[#e6f3ef]">
