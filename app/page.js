@@ -20,6 +20,7 @@ import GroupCreateModal from "@/components/GroupCreateModal";
 import AddToGroupModal from "@/components/AddToGroupModal";
 import LeaveGroupModal from "@/components/LeaveGroupModal";
 import ReactivateGroupModal from "@/components/ReactivateGroupModal";
+import MaintenanceModal from "@/components/MaintenanceModal";
 import GroupInfoModal from "@/components/GroupInfoModal";
 import { placeRules, normalizeFa, normalizeDigits } from "@/lib/assetRules";
 import { showToast, showConfirm, showPersistentToast } from "@/lib/toast";
@@ -96,6 +97,7 @@ export default function Home() {
   const [showLeaveGroupModal, setShowLeaveGroupModal] = useState(false);
   const [showDissolveGroupModal, setShowDissolveGroupModal] = useState(false);
   const [showReactivateGroupModal, setShowReactivateGroupModal] = useState(false);
+  const [showMaintenanceModal, setShowMaintenanceModal] = useState(false);
   const [groupInfoTaskId, setGroupInfoTaskId] = useState(null);
   const toggleGroupId = (id) => setGroupIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const cancelGroup = () => { setGroupMode(false); setGroupIds([]); setShowGroupModal(false); };
@@ -812,6 +814,7 @@ export default function Home() {
           onComprehensiveSearch={() => setShowComprehensive((s) => !s)}
           onRefresh={handleRefresh}
           onShowUnfinished={handleShowUnfinished}
+          onMaintenance={() => setShowMaintenanceModal(true)}
           onReport={() => setShowReports(true)}
           onBackup={() => setShowBackup(true)}
           onAssets={() => setShowAssets(true)}
@@ -1054,6 +1057,10 @@ export default function Home() {
       {groupInfoTaskId != null && (
         <GroupInfoModal taskId={groupInfoTaskId} onClose={() => setGroupInfoTaskId(null)}
           onSaved={(data) => { setGroupInfoTaskId(null); showToast(data?.operationKind === 'GROUP_RENAME' ? "عنوان گروه ذخیره شد." : "وضعیت همگام‌سازی پیگیری ذخیره شد؛ فقط روی پیگیری‌های بعدی اثر می‌گذارد.", "success"); setReloadKey((k) => k + 1); }} />
+      )}
+      {showMaintenanceModal && (
+        <MaintenanceModal onCancel={() => setShowMaintenanceModal(false)}
+          onCreated={(data) => { setShowMaintenanceModal(false); showToast("برنامهٔ نگهداری ثبت شد و اولین رخداد ساخته شد.", "success"); setReloadKey((k) => k + 1); if (data?.firstStartLocal) doReschedule(data.firstStartLocal); }} />
       )}
       {showRescheduleStart && (
         <RescheduleStartModal onCancel={() => setShowRescheduleStart(false)} onConfirm={doReschedule} />

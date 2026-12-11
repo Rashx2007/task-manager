@@ -4,7 +4,7 @@ import { useState } from 'react';
 export default function Toolbar({
   onNewTask, onQuickCreate, onEdit, onDelete, onComplete, onSearch, onComprehensiveSearch,
   onRefresh, onReport, onBackup, onAssets, onPersons, onSettings,
-  onReschedule, onMoveFixed, onUpdateFolders, onCorrectPrio, onPriorityIncrease, onShowUnfinished, disableNew = false,
+  onReschedule, onMoveFixed, onUpdateFolders, onCorrectPrio, onPriorityIncrease, onShowUnfinished, onMaintenance, disableNew = false,
   onGroup, onGroupCancel, onAddToGroup, onLeaveGroup, onDissolveGroup, onReactivateGroup, groupMode = false, groupCount = 0,
 }) {
   const [prioOpen, setPrioOpen] = useState(false);
@@ -23,6 +23,7 @@ export default function Toolbar({
     { label: 'پشتیبان', icon: '💾', action: onBackup, color: 'bg-slate-500 hover:bg-slate-600' },
     { label: 'دستگاه‌ها', icon: '🛠️', action: onAssets, color: 'bg-teal-600 hover:bg-teal-700' },
     { label: 'اشخاص', icon: '📇', action: onPersons, color: 'bg-lime-600 hover:bg-lime-700' },
+    { label: 'نگهداری پیشگیرانه', icon: '🛠️', action: onMaintenance, color: 'bg-indigo-600 hover:bg-indigo-700' },
     { label: 'تنظیمات', icon: '⚙️', action: onSettings, color: 'bg-gray-600 hover:bg-gray-700' },
   ];
   const item = 'w-full text-right px-3 py-2 hover:bg-teal-100 text-sm font-bold';
