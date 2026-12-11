@@ -5,9 +5,10 @@ import { TaskGroupError } from '@/lib/task-groups';
 export const dynamic = 'force-dynamic';
 
 // Read-only list of active groups for selectors in group modals.
-export async function GET() {
+export async function GET(request) {
   try {
-    const data = await readActiveGroupList();
+    const includeInactive = new URL(request.url).searchParams.get('includeInactive') === '1';
+    const data = await readActiveGroupList(includeInactive);
     return NextResponse.json({ success: true, data }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (error instanceof TaskGroupError) {

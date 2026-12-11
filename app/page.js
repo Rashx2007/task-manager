@@ -19,6 +19,7 @@ import RescheduleStartModal from "@/components/RescheduleStartModal";
 import GroupCreateModal from "@/components/GroupCreateModal";
 import AddToGroupModal from "@/components/AddToGroupModal";
 import LeaveGroupModal from "@/components/LeaveGroupModal";
+import ReactivateGroupModal from "@/components/ReactivateGroupModal";
 import GroupInfoModal from "@/components/GroupInfoModal";
 import { placeRules, normalizeFa, normalizeDigits } from "@/lib/assetRules";
 import { showToast, showConfirm, showPersistentToast } from "@/lib/toast";
@@ -94,6 +95,7 @@ export default function Home() {
   const [showAddToGroupModal, setShowAddToGroupModal] = useState(false);
   const [showLeaveGroupModal, setShowLeaveGroupModal] = useState(false);
   const [showDissolveGroupModal, setShowDissolveGroupModal] = useState(false);
+  const [showReactivateGroupModal, setShowReactivateGroupModal] = useState(false);
   const [groupInfoTaskId, setGroupInfoTaskId] = useState(null);
   const toggleGroupId = (id) => setGroupIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const cancelGroup = () => { setGroupMode(false); setGroupIds([]); setShowGroupModal(false); };
@@ -133,6 +135,7 @@ export default function Home() {
     }
     setShowDissolveGroupModal(true);
   };
+  const handleReactivateGroup = () => setShowReactivateGroupModal(true);
   // ✅ آیا جدول فعلاً نتیجهٔ جستجو را نشان می‌دهد؟
   const [isSearchView, setIsSearchView] = useState(false);
 
@@ -819,6 +822,7 @@ export default function Home() {
           onAddToGroup={handleAddToGroup}
           onLeaveGroup={handleLeaveGroup}
           onDissolveGroup={handleDissolveGroup}
+          onReactivateGroup={handleReactivateGroup}
           onGroupCancel={cancelGroup}
           groupMode={groupMode}
           groupCount={groupIds.length}
@@ -1042,6 +1046,10 @@ export default function Home() {
       {showDissolveGroupModal && groupIds.length >= 1 && groupLabels[String(groupIds[0])]?.GroupID && (
         <LeaveGroupModal dissolve taskIds={groupIds} groupId={groupLabels[String(groupIds[0])].GroupID} originTaskId={groupIds[0]} onCancel={() => setShowDissolveGroupModal(false)}
           onDone={(data) => { const n = data?.leftTaskIds?.length || groupIds.length; setShowDissolveGroupModal(false); cancelGroup(); showToast(`گروه منحل شد؛ ${n} کار مستقل شدند.`, "success"); setReloadKey((k) => k + 1); doReschedule(data?.rescheduleStartLocal || null); }} />
+      )}
+      {showReactivateGroupModal && (
+        <ReactivateGroupModal onCancel={() => setShowReactivateGroupModal(false)}
+          onDone={(data) => { const n = data?.rejoinedTaskIds?.length || 0; setShowReactivateGroupModal(false); cancelGroup(); showToast(`گروه دوباره فعال شد؛ ${n} کار برگشتند.`, "success"); setReloadKey((k) => k + 1); doReschedule(data?.rescheduleStartLocal || null); }} />
       )}
       {groupInfoTaskId != null && (
         <GroupInfoModal taskId={groupInfoTaskId} onClose={() => setGroupInfoTaskId(null)}
