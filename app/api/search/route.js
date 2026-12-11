@@ -83,8 +83,13 @@ export async function POST(request) {
         segCol = 'TD.SegNo';
       }
     }
+    let maintCol = 'CAST(NULL AS int) AS MaintenancePlanID';
+    try {
+      const mc = await query(`SELECT COL_LENGTH(N'dbo.Tsk_tbl', N'MaintenancePlanID') AS len`).catch(() => []);
+      if (mc[0]?.len != null) maintCol = 'tsk.MaintenancePlanID';
+    } catch {}
     const rows = await query(
-      `SELECT DISTINCT tsk.TaskID, ${segCol}, asset.AssetName, asset.AssetNumber, asset.Building,
+      `SELECT DISTINCT tsk.TaskID, ${segCol}, ${maintCol}, asset.AssetName, asset.AssetNumber, asset.Building,
               asset.Block, asset.Floor, asset.Entrance, asset.Location, asset.MechSystem,
               tsk.TaskTtl, ${EFFECTIVE_DESC} AS Descriptions, tsk.Complited, TD.Priorities,
               TD.Submit_Date, TD.DueDateTime, TD.EndDateTime,

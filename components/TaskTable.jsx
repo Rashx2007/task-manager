@@ -141,6 +141,7 @@ export default function TaskTable({
   onEdit,
   onCopy,
   onFolder,
+  onPrintChecklist,
   selectedTask,
   draft,
   onDraftChange,
@@ -617,7 +618,7 @@ export default function TaskTable({
               <td>{t.Location || "-"}</td>
               <td className="max-w-[220px]">
                 <Tip tip={t.TaskTtl} block>
-                  <div className="truncate">{Number(t.SegNo) > 1 ? `(ادامه، قطعه ${t.SegNo}) ` : ''}{t.TaskTtl}</div>
+                  <div className="truncate">{Number(t.SegNo) > 1 ? `(ادامه، قطعه ${t.SegNo}) ` : ''}{t.TaskTtl}{t.MaintenancePlanID != null && (<span className="mr-1 inline-block rounded bg-indigo-600 px-1 text-[10px] font-bold text-white align-middle" title="کار نگهداشت پیشگیرانه (PM)">🛠️ PM</span>)}</div>
                 </Tip>
               </td>
               <td className="max-w-[320px]">
@@ -666,6 +667,19 @@ export default function TaskTable({
                   >
                     ⧉
                   </button>
+                  {t.MaintenancePlanID != null && onPrintChecklist && (
+                    <button
+                      type="button"
+                      className="row-action row-action-copy"
+                      title="چاپ چک‌لیست نگهداشت (A4)"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onPrintChecklist(t);
+                      }}
+                    >
+                      🖨
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="row-action row-action-edit"

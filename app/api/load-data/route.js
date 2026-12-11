@@ -134,13 +134,20 @@ async function runLoad({ type, offset, limit, filters }) {
 
     const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
 
+    // ستون نگهداشت فقط پس از اجرای مهاجرت وجود دارد؛ نبودنش نباید فهرست اصلی را بشکند.
+    let maintCol = 'CAST(NULL AS int) AS MaintenancePlanID';
+    try {
+      const mc = await query(`SELECT COL_LENGTH(N'dbo.Tsk_tbl', N'MaintenancePlanID') AS len`);
+      if (mc[0]?.len != null) maintCol = 'tsk.MaintenancePlanID';
+    } catch {}
+
     // ✅ شمارش کل، دقیقاً مثل جامع
     const countRows = await query(`SELECT COUNT(*) AS c FROM (SELECT DISTINCT tsk.TaskID, ${segCol} ${from} ${where}) AS q`, params);
     const total = Number(countRows[0]?.c || 0);
 
     // ✅ ردیف‌های صفحه، دقیقاً مثل جامع + صفحه‌بندی
     const rows = await query(`SELECT DISTINCT tsk.TaskID, asset.AssetName, asset.AssetNumber, asset.Building, asset.Block, asset.Floor, asset.Entrance, asset.Location, asset.MechSystem,
-      tsk.TaskTtl, ${EFFECTIVE_DESC} AS Descriptions, tsk.Complited, atk.AssetID,
+      tsk.TaskTtl, ${EFFECTIVE_DESC} AS Descriptions, tsk.Complited, atk.AssetID, ${maintCol},
       TD.Submit_Date, TD.Priorities, TD.DueDateTime, TD.EndDateTime, ${segCol},
       pApp.PersonName AS ApplicantName, pFun.PersonName AS FunctorName
       ${from}

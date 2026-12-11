@@ -21,6 +21,7 @@ import AddToGroupModal from "@/components/AddToGroupModal";
 import LeaveGroupModal from "@/components/LeaveGroupModal";
 import ReactivateGroupModal from "@/components/ReactivateGroupModal";
 import MaintenanceModal from "@/components/MaintenanceModal";
+import { openChecklistPrint } from "@/lib/checklist-print";
 import GroupInfoModal from "@/components/GroupInfoModal";
 import { placeRules, normalizeFa, normalizeDigits } from "@/lib/assetRules";
 import { showToast, showConfirm, showPersistentToast } from "@/lib/toast";
@@ -97,7 +98,7 @@ export default function Home() {
   const [showLeaveGroupModal, setShowLeaveGroupModal] = useState(false);
   const [showDissolveGroupModal, setShowDissolveGroupModal] = useState(false);
   const [showReactivateGroupModal, setShowReactivateGroupModal] = useState(false);
-  const [showMaintenanceModal, setShowMaintenanceModal] = useState(false);
+  const [maintenanceView, setMaintenanceView] = useState(null); // null | 'checklists' | 'programs'
   const [groupInfoTaskId, setGroupInfoTaskId] = useState(null);
   const toggleGroupId = (id) => setGroupIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const cancelGroup = () => { setGroupMode(false); setGroupIds([]); setShowGroupModal(false); };
@@ -525,6 +526,20 @@ export default function Home() {
           if (res.ok && d.success) {
             setReloadKey((key) => key + 1);
             showToast(d.alreadyCompleted ? `کار ${id} قبلاً اتمام یافته است.` : `اتمام کار ${id} ثبت شد.`, d.alreadyCompleted ? "info" : "success");
+            const mn = d.maintenanceNext;
+            if (mn && (mn.pendingHoliday || mn.pendingConflict) && mn.planId) {
+              showConfirm(`رخداد بعدی نگهداشت (${mn.dueLocal || "-"}) به علت «${mn.reason || "روز غیرکاری/تداخل"}» ساخته نشد. با همان زمان ساخته شود؟`, {
+                type: "warn", confirmText: "ساخت رخداد بعدی", cancelText: "فعلاً نه",
+                onConfirm: async () => {
+                  try {
+                    const r2 = await fetch("/api/maintenance", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "generate-next", planId: mn.planId, force: true }) });
+                    const d2 = await r2.json().catch(() => null);
+                    if (r2.ok && d2?.success) { showToast("رخداد بعدی نگهداشت ساخته شد.", "success"); setReloadKey((k) => k + 1); }
+                    else showToast(d2?.error || "ساخت رخداد بعدی انجام نشد.", "error");
+                  } catch { showToast("خطا در ارتباط با سرور.", "error"); }
+                },
+              });
+            }
           } else showToast(d.error || "ثبت اتمام کار ناموفق بود.", "error");
         } catch {
           showToast("خطا در ارتباط با سرور؛ وضعیت کار را تازه‌سازی و بررسی کنید.", "error");
@@ -533,6 +548,17 @@ export default function Home() {
         }
       },
     });
+  };
+
+  const handlePrintChecklist = async (task) => {
+    try {
+      const res = await fetch(`/api/maintenance?mode=template-for-task&taskId=${encodeURIComponent(task.TaskID)}`, { cache: "no-store" });
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d?.success) throw new Error(d?.error || "دریافت چک‌لیست این کار انجام نشد.");
+      if (!d.data?.template) { showToast("برای این کار چک‌لیستی ثبت نشده است.", "warn"); return; }
+      const opened = openChecklistPrint(d.data.template, d.data.asset || task, { responsible: d.data.responsible || task.tell || "" });
+      if (!opened) showToast("مرورگر اجازهٔ بازکردن پنجرهٔ چاپ را نداد.", "warn");
+    } catch (e) { showToast(e.message, "error"); }
   };
 
   const handleDelete = () => {
@@ -814,7 +840,8 @@ export default function Home() {
           onComprehensiveSearch={() => setShowComprehensive((s) => !s)}
           onRefresh={handleRefresh}
           onShowUnfinished={handleShowUnfinished}
-          onMaintenance={() => setShowMaintenanceModal(true)}
+          onMaintenanceChecklists={() => setMaintenanceView("checklists")}
+          onMaintenancePrograms={() => setMaintenanceView("programs")}
           onReport={() => setShowReports(true)}
           onBackup={() => setShowBackup(true)}
           onAssets={() => setShowAssets(true)}
@@ -929,6 +956,7 @@ export default function Home() {
             onToggleSelect={toggleGroupId}
             onGroupInfo={(t) => setGroupInfoTaskId(Number(t.TaskID))}
             onComplete={handleComplete}
+            onPrintChecklist={handlePrintChecklist}
             onEdit={openEdit}
             onCopy={handleCopyTask}
             onFolder={openFolderDirect}
@@ -1058,9 +1086,9 @@ export default function Home() {
         <GroupInfoModal taskId={groupInfoTaskId} onClose={() => setGroupInfoTaskId(null)}
           onSaved={(data) => { setGroupInfoTaskId(null); showToast(data?.operationKind === 'GROUP_RENAME' ? "عنوان گروه ذخیره شد." : "وضعیت همگام‌سازی پیگیری ذخیره شد؛ فقط روی پیگیری‌های بعدی اثر می‌گذارد.", "success"); setReloadKey((k) => k + 1); }} />
       )}
-      {showMaintenanceModal && (
-        <MaintenanceModal onCancel={() => setShowMaintenanceModal(false)}
-          onCreated={(data) => { setShowMaintenanceModal(false); showToast("برنامهٔ نگهداری ثبت شد و اولین رخداد ساخته شد.", "success"); setReloadKey((k) => k + 1); if (data?.firstStartLocal) doReschedule(data.firstStartLocal); }} />
+      {maintenanceView && (
+        <MaintenanceModal view={maintenanceView} menuView={maintenanceView} onCancel={() => setMaintenanceView(null)}
+          onCreated={(data) => { setMaintenanceView(null); showToast("برنامهٔ نگهداشت ثبت شد و اولین رخداد ساخته شد.", "success"); setReloadKey((k) => k + 1); if (data?.firstStartLocal) doReschedule(data.firstStartLocal); }} />
       )}
       {showRescheduleStart && (
         <RescheduleStartModal onCancel={() => setShowRescheduleStart(false)} onConfirm={doReschedule} />

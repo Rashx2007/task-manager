@@ -65,6 +65,12 @@ export async function POST(request) {
 
     const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
 
+    let maintCol = 'CAST(NULL AS int) AS MaintenancePlanID';
+    try {
+      const mc = await query(`SELECT COL_LENGTH(N'dbo.Tsk_tbl', N'MaintenancePlanID') AS len`).catch(() => []);
+      if (mc[0]?.len != null) maintCol = 'tsk.MaintenancePlanID';
+    } catch {}
+
     // ✅ فاز ۳: شمارش کل بدون صفحه‌بندی (اختیاری)
     let total = null;
     if (b.withTotal) {
@@ -76,7 +82,7 @@ export async function POST(request) {
 
     // ✅ فاز ۳: صفحه‌بندی اختیاری (بدون limit → رفتار قبلی)
     let sql = `SELECT DISTINCT tsk.TaskID, asset.AssetName, asset.AssetNumber, asset.Building, asset.Block, asset.Floor, asset.Entrance, asset.Location, asset.MechSystem,
-      tsk.TaskTtl, ${EFFECTIVE_DESC} AS Descriptions, tsk.Complited, atk.AssetID,
+      tsk.TaskTtl, ${EFFECTIVE_DESC} AS Descriptions, tsk.Complited, atk.AssetID, ${maintCol},
       TD.Submit_Date, TD.Priorities, TD.DueDateTime, TD.EndDateTime,
       pApp.PersonName AS ApplicantName, pFun.PersonName AS FunctorName
       ${BASE_FROM}

@@ -1,7 +1,7 @@
 // Pure interval math for preventive-maintenance plans. No database calls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addIntervalMs, occurrenceWindow, parseDurationMinutes, parseChecklistText, checklistDescriptionText } from '../lib/maintenance-plan.mjs';
+import { addIntervalMs, occurrenceWindow, parseDurationMinutes, parseChecklistText, checklistDescriptionText, validateIntervalValue, intervalValueOptions, buildChecklistTitle, cadenceLabel, isJalaliHolidayMs, isNonWorkDateMs } from '../lib/maintenance-plan.mjs';
 
 const at = (...args) => Date.UTC(...args);
 test('day and week intervals add exact multiples', () => {
@@ -29,6 +29,48 @@ test('checklist text parser handles tab rows, ordinal prefixes and header skip',
   assert.equal(items[1].note, 'داخل محدوده');
   assert.equal(items[2].text, 'دمای اگزاست');
   assert.ok(checklistDescriptionText(items).includes('1. سطح آب'));
+});
+test('hour intervals support half-hour steps and exact multiples', () => {
+  assert.equal(addIntervalMs(at(2026, 10, 1, 7, 0), 1, 0.5, 'hour'), at(2026, 10, 1, 7, 30));
+  assert.equal(addIntervalMs(at(2026, 10, 1, 7, 0), 3, 8, 'hour'), at(2026, 10, 2, 7, 0));
+  assert.equal(addIntervalMs(at(2026, 10, 1, 7, 0), 1, 24, 'hour'), at(2026, 10, 2, 7, 0));
+});
+test('interval value ranges per unit', () => {
+  assert.equal(validateIntervalValue(0.5, 'hour'), 0.5);
+  assert.equal(validateIntervalValue(24, 'hour'), 24);
+  assert.equal(validateIntervalValue(0.3, 'hour'), null);
+  assert.equal(validateIntervalValue(25, 'hour'), null);
+  assert.equal(validateIntervalValue(31, 'day'), 31);
+  assert.equal(validateIntervalValue(32, 'day'), null);
+  assert.equal(validateIntervalValue(4, 'week'), 4);
+  assert.equal(validateIntervalValue(5, 'week'), null);
+  assert.equal(validateIntervalValue(12, 'month'), 12);
+  assert.equal(validateIntervalValue(13, 'month'), null);
+  assert.equal(validateIntervalValue(5, 'year'), 5);
+  assert.equal(validateIntervalValue(6, 'year'), null);
+  assert.equal(intervalValueOptions('hour').length, 48);
+  assert.equal(intervalValueOptions('hour')[0], 0.5);
+  assert.equal(intervalValueOptions('day').length, 31);
+  assert.deepEqual(intervalValueOptions('week'), [1, 2, 3, 4]);
+  assert.deepEqual(intervalValueOptions('year'), [1, 2, 3, 4, 5]);
+});
+test('automatic checklist titles combine cadence adjective and equipment type', () => {
+  assert.equal(buildChecklistTitle('دیگ بخار', 1, 'day'), 'چک‌لیست روزانه دیگ بخار');
+  assert.equal(buildChecklistTitle('دیگ بخار', 3, 'month'), 'چک‌لیست سه‌ماهه دیگ بخار');
+  assert.equal(buildChecklistTitle('پمپ', 1, 'week'), 'چک‌لیست هفتگی پمپ');
+  assert.equal(buildChecklistTitle('پمپ', 0.5, 'hour'), 'چک‌لیست نیم‌ساعته پمپ');
+  assert.equal(buildChecklistTitle('پمپ', 2, 'hour'), 'چک‌لیست دوساعته پمپ');
+  assert.equal(buildChecklistTitle('پمپ', 12, 'month'), 'چک‌لیست سالانه پمپ');
+  assert.equal(cadenceLabel(1, 'day'), '۱ روز');
+});
+test('fixed Jalali holidays and Thu/Fri are non-work dates', () => {
+  // 2026-03-21 = 1405/01/01 (Nowruz)
+  assert.equal(isJalaliHolidayMs(at(2026, 2, 21, 8, 0)), true);
+  assert.equal(isJalaliHolidayMs(at(2026, 2, 25, 8, 0)), false);
+  // 2026-11-05 is a Thursday, 2026-11-06 a Friday, 2026-11-01 a Sunday
+  assert.equal(isNonWorkDateMs(at(2026, 10, 5, 8, 0)), true);
+  assert.equal(isNonWorkDateMs(at(2026, 10, 6, 8, 0)), true);
+  assert.equal(isNonWorkDateMs(at(2026, 10, 1, 8, 0)), false);
 });
 test('duration parser accepts valid and rejects invalid hour/minute pairs', () => {
   assert.equal(parseDurationMinutes(1, 30), 90);

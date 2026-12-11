@@ -6,8 +6,8 @@ BEGIN TRANSACTION;
 
 IF NOT EXISTS (SELECT 1 FROM dbo.ChecklistTemplate_tbl WHERE Title = N'چک‌لیست روزانه دیگ بخار')
 BEGIN
-    INSERT INTO dbo.ChecklistTemplate_tbl (EquipmentType, Title, Description, IsActive)
-    VALUES (N'دیگ بخار', N'چک‌لیست روزانه دیگ بخار', N'برنامه روزانه سرویس دیگ‌های بخار؛ موارد ۱ تا ۷ و ثبت آمپر در هر سه نوبت ساعت ۷، ۱۵ و ۲۳ انجام می‌شوند.', 1);
+    INSERT INTO dbo.ChecklistTemplate_tbl (EquipmentType, Title, Description, IntervalValue, IntervalUnit, DurationMinutes, IsActive)
+    VALUES (N'دیگ بخار', N'چک‌لیست روزانه دیگ بخار', N'برنامه روزانه سرویس دیگ‌های بخار؛ موارد ۱ تا ۷ و ثبت آمپر در هر سه نوبت ساعت ۷، ۱۵ و ۲۳ انجام می‌شوند.', 1, N'day', 15, 1);
 
     DECLARE @TemplateID INT = SCOPE_IDENTITY();
 

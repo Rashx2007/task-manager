@@ -4,11 +4,12 @@ import { useState } from 'react';
 export default function Toolbar({
   onNewTask, onQuickCreate, onEdit, onDelete, onComplete, onSearch, onComprehensiveSearch,
   onRefresh, onReport, onBackup, onAssets, onPersons, onSettings,
-  onReschedule, onMoveFixed, onUpdateFolders, onCorrectPrio, onPriorityIncrease, onShowUnfinished, onMaintenance, disableNew = false,
+  onReschedule, onMoveFixed, onUpdateFolders, onCorrectPrio, onPriorityIncrease, onShowUnfinished, onMaintenance, onMaintenanceChecklists, onMaintenancePrograms, disableNew = false,
   onGroup, onGroupCancel, onAddToGroup, onLeaveGroup, onDissolveGroup, onReactivateGroup, groupMode = false, groupCount = 0,
 }) {
   const [prioOpen, setPrioOpen] = useState(false);
   const [updOpen, setUpdOpen] = useState(false);
+  const [maintOpen, setMaintOpen] = useState(false);
   const buttons = [
     { label: 'جدید', icon: '➕', action: onNewTask, color: 'bg-teal-500 hover:bg-teal-600', disabled: disableNew },
     { label: 'جدید (جدولی)', icon: '📋', action: onQuickCreate, color: 'bg-amber-500 hover:bg-amber-600' },
@@ -23,7 +24,6 @@ export default function Toolbar({
     { label: 'پشتیبان', icon: '💾', action: onBackup, color: 'bg-slate-500 hover:bg-slate-600' },
     { label: 'دستگاه‌ها', icon: '🛠️', action: onAssets, color: 'bg-teal-600 hover:bg-teal-700' },
     { label: 'اشخاص', icon: '📇', action: onPersons, color: 'bg-lime-600 hover:bg-lime-700' },
-    { label: 'نگهداری پیشگیرانه', icon: '🛠️', action: onMaintenance, color: 'bg-indigo-600 hover:bg-indigo-700' },
     { label: 'تنظیمات', icon: '⚙️', action: onSettings, color: 'bg-gray-600 hover:bg-gray-700' },
   ];
   const item = 'w-full text-right px-3 py-2 hover:bg-teal-100 text-sm font-bold';
@@ -41,7 +41,17 @@ export default function Toolbar({
           </button>
         ))}
         <div className="relative">
-          <button onClick={() => { setPrioOpen((o) => !o); setUpdOpen(false); }}
+          <button onClick={() => { setMaintOpen((o) => !o); setPrioOpen(false); setUpdOpen(false); }}
+            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg shadow-md text-sm">🛠️ نگهداشت پیشگیرانه ▾</button>
+          {maintOpen && (
+            <div className="absolute z-50 mt-1 w-64 bg-white rounded-lg shadow-xl border border-gray-200 overflow-hidden">
+              <button className={item} onClick={() => { setMaintOpen(false); (onMaintenanceChecklists || onMaintenance) && (onMaintenanceChecklists || onMaintenance)(); }}>چک‌لیست‌ها</button>
+              <button className={item} onClick={() => { setMaintOpen(false); (onMaintenancePrograms || onMaintenance) && (onMaintenancePrograms || onMaintenance)(); }}>برنامه نگهداشت دستگاه‌ها</button>
+            </div>
+          )}
+        </div>
+        <div className="relative">
+          <button onClick={() => { setPrioOpen((o) => !o); setUpdOpen(false); setMaintOpen(false); }}
             className="bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-bold py-2 px-4 rounded-lg shadow-md text-sm">🎯 الویت ▾</button>
           {prioOpen && (
             <div className="absolute z-50 mt-1 w-48 bg-white rounded-lg shadow-xl border border-gray-200 overflow-hidden">
@@ -51,7 +61,7 @@ export default function Toolbar({
           )}
         </div>
         <div className="relative">
-          <button onClick={() => { setUpdOpen((o) => !o); setPrioOpen(false); }}
+          <button onClick={() => { setUpdOpen((o) => !o); setPrioOpen(false); setMaintOpen(false); }}
             className="bg-orange-500 hover:bg-orange-600 text-white font-bold py-2 px-4 rounded-lg shadow-md text-sm">🔄 بروزرسانی ▾</button>
           {updOpen && (
             <div className="absolute z-50 mt-1 w-80 bg-white rounded-lg shadow-xl border border-gray-200 overflow-hidden">
