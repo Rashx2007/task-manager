@@ -535,6 +535,10 @@ export default function Home() {
       showToast("ابتدا یک کار را انتخاب کنید.", "warn");
       return;
     }
+    if (groupLabels[String(selectedTask.TaskID)]) {
+      showToast("این کار عضو گروه است؛ ابتدا از گروه خارج شوید، سپس حذف کنید.", "warn");
+      return;
+    }
     showConfirm(`آیا از حذف کار ${selectedTask.TaskID} مطمئن هستید؟`, { type: "warn", confirmText: "حذف", cancelText: "انصراف", onConfirm: async () => {
     try {
       const res = await fetch(`/api/tasks/${selectedTask.TaskID}`, {
@@ -1041,7 +1045,7 @@ export default function Home() {
       )}
       {groupInfoTaskId != null && (
         <GroupInfoModal taskId={groupInfoTaskId} onClose={() => setGroupInfoTaskId(null)}
-          onSaved={() => { setGroupInfoTaskId(null); showToast("وضعیت همگام‌سازی پیگیری ذخیره شد؛ فقط روی پیگیری‌های بعدی اثر می‌گذارد.", "success"); setReloadKey((k) => k + 1); }} />
+          onSaved={(data) => { setGroupInfoTaskId(null); showToast(data?.operationKind === 'GROUP_RENAME' ? "عنوان گروه ذخیره شد." : "وضعیت همگام‌سازی پیگیری ذخیره شد؛ فقط روی پیگیری‌های بعدی اثر می‌گذارد.", "success"); setReloadKey((k) => k + 1); }} />
       )}
       {showRescheduleStart && (
         <RescheduleStartModal onCancel={() => setShowRescheduleStart(false)} onConfirm={doReschedule} />

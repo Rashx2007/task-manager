@@ -63,6 +63,25 @@ export async function DELETE(request, { params }) {
       );
       if (!rows.length) return false;
 
+      const groupObjects = await tx(`SELECT OBJECT_ID(N'dbo.TaskGroupMember', N'U') AS ObjectID`, []);
+      if (groupObjects[0]?.ObjectID != null) {
+        // عضو جاری گروه را نمی‌توان مستقیم حذف کرد؛ ابتدا باید از گروه خارج شود.
+        const currentMembers = await tx(
+          `SELECT GroupID FROM dbo.TaskGroupMember WITH (UPDLOCK, HOLDLOCK) WHERE TaskID=? AND LeftAt IS NULL`,
+          [tid],
+        );
+        if (currentMembers.length) return 'group-member';
+        // مبدأ سابقهٔ گروهی را نمی‌توان حذف کرد؛ پیوند آن سابقه با اعضای دیگر حفظ می‌شود.
+        const originBatches = await tx(
+          `SELECT BatchID FROM dbo.TaskGroupFollowBatch WITH (UPDLOCK, HOLDLOCK) WHERE OriginTaskID=?`,
+          [tid],
+        );
+        if (originBatches.length) return 'batch-origin';
+        // سوابق عضویت تاریخی و پیوندهای همین کار پیش از حذف کار پاک می‌شوند تا کلید خارجی مانع نشود؛ سابقهٔ بقیهٔ اعضا دست‌نخورده می‌ماند.
+        await tx(`DELETE FROM dbo.TaskGroupFollowLink WHERE TaskID=?`, [tid]);
+        await tx(`DELETE FROM dbo.TaskGroupMember WHERE TaskID=?`, [tid]);
+      }
+
       await tx(`DELETE FROM TimeDate_tbl WHERE TaskID=?`, [tid]);
       await tx(`DELETE FROM Asset_Task_tbl WHERE TaskID=?`, [tid]);
       await tx(`DELETE FROM ApplicantFunctor_tbl WHERE TaskID=?`, [tid]);
@@ -72,6 +91,18 @@ export async function DELETE(request, { params }) {
       return true;
     });
 
+    if (deleted === 'group-member') {
+      return NextResponse.json(
+        { success: false, code: 'GROUP_MEMBER_DELETE_BLOCKED', error: "این کار عضو گروه است؛ ابتدا از گروه خارج شوید، سپس حذف کنید." },
+        { status: 409 },
+      );
+    }
+    if (deleted === 'batch-origin') {
+      return NextResponse.json(
+        { success: false, code: 'GROUP_BATCH_ORIGIN_DELETE_BLOCKED', error: "این کار مبدأ یک سابقهٔ پیگیری گروهی است؛ حذف آن مجاز نیست." },
+        { status: 409 },
+      );
+    }
     if (!deleted) {
       return NextResponse.json(
         { success: false, error: "این کار پیدا نشد؛ ممکن است قبلاً حذف شده باشد. فهرست را تازه‌سازی کنید." },

@@ -6,10 +6,13 @@ import vm from 'node:vm';
 import fs from 'node:fs/promises';
 const text = await fs.readFile(new URL('../app/api/tasks/[id]/route.js', import.meta.url), 'utf8');
 const tables = ['TimeDate_tbl', 'Asset_Task_tbl', 'ApplicantFunctor_tbl', 'Follow_tbl', 'Folder_tbl', 'Tsk_tbl'];
-async function setup({ exists = true, failTable, failure = Error('private SQL details') } = {}) {
+async function setup({ exists = true, failTable, failure = Error('private SQL details'), members = [], originBatches = [] } = {}) {
   const log = [], state = { committed: false, rolledBack: false, transactions: 0 };
   const tx = async (sql, params) => {
     log.push({ sql, params });
+    if (sql.includes('OBJECT_ID')) return [{ ObjectID: 100 }];
+    if (sql.includes('TaskGroupMember')) return members;
+    if (sql.includes('TaskGroupFollowBatch')) return originBatches;
     if (sql.startsWith('SELECT')) return exists ? [{ TaskID: 101 }] : [];
     if (sql.startsWith(`DELETE FROM ${failTable} `)) throw failure;
     return [];
@@ -32,8 +35,8 @@ test('Successful deletion uses one transaction, six bound deletes and no undefin
   assert.equal(result.status, 200); assert.equal(result.body.success, true);
   assert.equal(state.transactions, 1); assert.equal(state.committed, true);
   assert(log[0].sql.includes('WITH (UPDLOCK, HOLDLOCK)'));
-  assert.deepEqual(log.slice(1).map((item) => item.sql.split(' ')[2]), tables);
-  for (const entry of log) { assert.deepEqual(Array.from(entry.params), [101]); assert.equal((entry.sql.match(/\?/g) || []).length, 1); }
+  assert.deepEqual(log.filter((item) => item.sql.startsWith('DELETE')).map((item) => item.sql.split(' ')[2]), ['dbo.TaskGroupFollowLink', 'dbo.TaskGroupMember', ...tables]);
+  for (const entry of log) { if (entry.sql.includes('OBJECT_ID')) { assert.deepEqual(Array.from(entry.params || []), []); continue; } assert.deepEqual(Array.from(entry.params), [101]); assert.equal((entry.sql.match(/\?/g) || []).length, 1); }
 });
 test('Invalid IDs never reach the database', async () => {
   const { remove, log, state } = await setup();
@@ -51,7 +54,7 @@ test('Failure at each delete propagates to the transaction rollback path', async
     assert.equal(result.status, 500); assert.equal(result.body.success, false);
     assert.equal(state.committed, false); assert.equal(state.rolledBack, true);
     assert(!result.body.error.includes('private SQL details'));
-    assert.equal(log.length, tables.indexOf(failTable) + 2);
+    assert.equal(log.length, tables.indexOf(failTable) + 7);
   }
 });
 test('Foreign-key protection is preserved, including group-history references', async () => {
@@ -60,6 +63,16 @@ test('Foreign-key protection is preserved, including group-history references', 
     const result = await remove('101');
     assert.equal(result.status, 409); assert.equal(state.rolledBack, true); assert.equal(state.committed, false);
   }
+});
+test('Current group member cannot be deleted directly; batch origin is also blocked', async () => {
+  const member = await setup({ members: [{ GroupID: 1 }] });
+  const r1 = await member.remove('101');
+  assert.equal(r1.status, 409); assert.equal(r1.body.code, 'GROUP_MEMBER_DELETE_BLOCKED');
+  assert.ok(!member.log.some((e) => e.sql.startsWith('DELETE FROM Tsk_tbl')));
+  const origin = await setup({ originBatches: [{ BatchID: 'b' }] });
+  const r2 = await origin.remove('101');
+  assert.equal(r2.status, 409); assert.equal(r2.body.code, 'GROUP_BATCH_ORIGIN_DELETE_BLOCKED');
+  assert.ok(!origin.log.some((e) => e.sql.startsWith('DELETE FROM Tsk_tbl')));
 });
 test('Existing GET and PUT handlers are still exported', async () => {
   const { route } = await setup();

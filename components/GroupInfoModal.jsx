@@ -12,6 +12,8 @@ const newUuid = () => {
 export default function GroupInfoModal({ taskId, onClose, onSaved }) {
   const [snapshot, setSnapshot] = useState(null);
   const [desired, setDesired] = useState({});
+  const [title, setTitle] = useState('');
+  const renameRequestRef = useRef({ sig: null, id: null });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -24,6 +26,7 @@ export default function GroupInfoModal({ taskId, onClose, onSaved }) {
       const d = await res.json().catch(() => null);
       if (!res.ok || !d?.success) throw new Error(d?.error || 'دریافت اطلاعات گروه انجام نشد.');
       setSnapshot(d.data);
+      setTitle(d.data.group?.Title || '');
       const init = {};
       for (const m of d.data.members || []) init[Number(m.TaskID)] = isOn(m.SyncEnabled);
       setDesired(init);
@@ -65,6 +68,32 @@ export default function GroupInfoModal({ taskId, onClose, onSaved }) {
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
 
+  const saveTitle = async () => {
+    if (!snapshot?.group) return;
+    const trimmed = title.trim();
+    if (!trimmed || trimmed.length > 200) { setError('عنوان گروه باید بین ۱ تا ۲۰۰ نویسه باشد.'); return; }
+    const payload = {
+      groupId: Number(snapshot.group.GroupID), originTaskId: Number(taskId),
+      expectedGroupVersion: snapshot.group.Version, title: trimmed,
+    };
+    const sig = JSON.stringify(payload);
+    if (!renameRequestRef.current?.sig || renameRequestRef.current.sig !== sig) renameRequestRef.current = { sig, id: newUuid() };
+    setBusy(true); setError('');
+    try {
+      const res = await fetch('/api/task-groups/membership', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, action: 'rename', requestId: renameRequestRef.current.id }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d?.success) {
+        if (d?.code === 'GROUP_CHANGED') await load();
+        throw new Error(d?.error || 'ذخیرهٔ عنوان گروه انجام نشد.');
+      }
+      if (onSaved) onSaved(d.data);
+      else onClose();
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+
   const group = snapshot?.group || null;
   const members = [...(snapshot?.members || [])].sort((a, b) => Number(a.TaskID) - Number(b.TaskID));
 
@@ -83,6 +112,13 @@ export default function GroupInfoModal({ taskId, onClose, onSaved }) {
         ) : (
           <>
             <p className="text-sm mb-1">گروه «{group.Title}» (کد {group.GroupID}) — {members.length} عضو جاری.</p>
+            <div className="flex items-center gap-2 mb-3">
+              <label className="text-sm font-bold whitespace-nowrap">عنوان گروه</label>
+              <input className="search-input flex-1" value={title} maxLength={200} disabled={busy || loading}
+                onChange={(e) => setTitle(e.target.value)} />
+              <button type="button" className="btn-primary px-3 py-1 text-xs disabled:opacity-50" onClick={saveTitle}
+                disabled={busy || loading || !title.trim() || title.trim().length > 200 || title.trim() === (group.Title || '')}>ذخیرهٔ عنوان</button>
+            </div>
             <p className="text-xs text-gray-600 mb-3">تیک همگام‌سازی فقط روی پیگیری‌های بعدی اثر می‌گذارد؛ زمان‌بندی و پیگیری‌های ثبت‌شدهٔ قبلی تغییر نمی‌کنند.</p>
             {error && <p role="alert" className="text-red-800 text-sm mb-2">{error}</p>}
             <div className="flex flex-col gap-1">
