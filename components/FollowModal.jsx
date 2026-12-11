@@ -221,7 +221,9 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
   // شرح کار همیشه از آخرین ردیف پیگیری همان کار همگام می‌شود؛ گزینهٔ جداگانه‌ای برای خاموش‌کردن آن وجود ندارد.
   const [groupCtx, setGroupCtx] = useState(null);
   const [ctxFailed, setCtxFailed] = useState(false);
-  const [recipients, setRecipients] = useState([]);
+  const originMember = (groupCtx?.members || []).find((m) => Number(m.TaskID) === Number(taskId));
+  const originExcluded = !!groupCtx?.group && !!originMember && !isSyncOnMember(originMember);
+  const effectiveRecipients = !groupCtx?.group ? [] : originExcluded ? [Number(taskId)] : (groupCtx.members || []).filter((m) => isSyncOnMember(m)).map((m) => Number(m.TaskID));
   const followRequestRef = useRef({ sig: null, id: null });
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -307,8 +309,6 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
         }
         setGroupCtx(ctx); setCtxFailed(false);
         setRows(follows);
-        const eligible = (ctx.members || []).filter((m) => m.SyncEnabled === true || Number(m.SyncEnabled) === 1).map((m) => Number(m.TaskID));
-        setRecipients((prev) => { const kept = (prev || []).filter((id) => eligible.includes(id)); return kept.length ? kept : eligible; });
         return;
       }
       if (ctxError?.code !== 'TASK_GROUPS_NOT_READY') {
@@ -419,8 +419,8 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
       if (editingRow && (!editingRow.CanEditGroup || !editingRow.BatchID)) {
         return { ok: false, handled: true, message: 'این سابقه مستقل قدیمی است و خودکار به سابقه گروهی تبدیل نمی‌شود؛ برای ثبت گروهی از «ردیف جدید» استفاده کنید.' };
       }
-      const recipientTaskIds = [...(recipients || [])].map(Number).sort((a, b) => a - b);
-      if (!recipientTaskIds.length) return { ok: false, handled: true, message: 'دست‌کم یک گیرنده از اعضای گروه انتخاب کنید.' };
+      const recipientTaskIds = [...effectiveRecipients].map(Number).sort((a, b) => a - b);
+      if (!recipientTaskIds.length) return { ok: false, handled: true, message: 'گیرنده‌ای برای پیگیری گروهی وجود ندارد.' };
       const payload = { groupId: Number(group.GroupID), taskId: Number(taskId), expectedGroupVersion: group.Version, recipientTaskIds, description, dueDateTime: toWallISO(due), endDateTime: toWallISO(end) };
       if (editingRow) { payload.batchId = editingRow.BatchID; payload.followId = editingRow.FollowID; }
       const sig = JSON.stringify(payload);
@@ -447,6 +447,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
   }
 
   const confirmExcludedSkipped = async () => {
+    if (originExcluded) return true;
     const ids = (groupCtx?.members || []).filter((m) => !isSyncOnMember(m)).map((m) => Number(m.TaskID));
     if (!ids.length) return true;
     return new Promise(resolve => setSubmitAsk({ resolve, ids }));
@@ -493,7 +494,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
       if (editingId && (!editingRow || !editingRow.CanEditGroup || !editingRow.BatchID)) {
         showToast('این سابقه مستقل قدیمی است و خودکار به سابقه گروهی تبدیل نمی‌شود؛ برای ثبت گروهی از «ردیف جدید» استفاده کنید.', 'error'); return;
       }
-      if (!recipients?.length) { showToast('دست‌کم یک گیرنده از اعضای گروه انتخاب کنید.', 'warn'); return; }
+      if (!effectiveRecipients.length) { showToast('گیرنده‌ای برای پیگیری گروهی وجود ندارد.', 'warn'); return; }
       if (!(await confirmExcludedSkipped())) return;
     }
     operationRef.current = true;
@@ -530,10 +531,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
         const confirmed = await new Promise(resolve => setDeleteAsk({ resolve, followId: editingId, group: true }));
         if (!confirmed || currentTaskRef.current !== taskId) return;
         const scope = deleteScopeRef.current;
-        const originMember = (groupCtx.members || []).find((m) => Number(m.TaskID) === Number(taskId));
-        if (scope === 'task' && originMember && !isSyncOnMember(originMember)) {
-          showToast('این کار از همگام‌سازی مستثناست؛ حذف روی آن اعمال نمی‌شود.', 'error'); return;
-        }
+        // کار مستثنی: حذف فقط روی همین کار اعمال می‌شود؛ دامنهٔ کل مجموعه در گفت‌وگو غیرفعال است.
         const payload = { groupId: Number(groupCtx.group.GroupID), taskId: Number(taskId), expectedGroupVersion: groupCtx.group.Version, batchId: row.BatchID, followId: editingId, deleteScope: scope };
         const sig = JSON.stringify(payload);
         if (!followRequestRef.current || followRequestRef.current.sig !== sig) {
@@ -665,16 +663,18 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
           {groupCtx?.group && (
             <div className="border border-teal-600 rounded-lg p-3 bg-[#e6f3ef] mt-3">
               <div className="text-sm font-bold mb-1">پیگیری گروهی — {groupCtx.group.Title} ({(groupCtx.members || []).length} کار)</div>
-              <div className="text-xs text-gray-700 mb-2">گیرندگان را صریحاً انتخاب کنید؛ فقط اعضای دارای همگام‌سازی روشن قابل انتخاب‌اند و کار جاری هم می‌تواند مستثنا بماند.</div>
+              <div className="text-xs text-gray-700 mb-2">{originExcluded
+                ? 'چون این کار از همگام‌سازی مستثناست، پیگیری فقط روی همین کار اعمال می‌شود.'
+                : 'پیگیری روی همهٔ اعضای دارای همگام‌سازی روشن اعمال می‌شود؛ اعضای مستثنی کنار گذاشته می‌شوند.'}</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                 {[...(groupCtx.members || [])].sort((a, b) => Number(a.TaskID) - Number(b.TaskID)).map((m) => {
                   const mid = Number(m.TaskID); const eligible = isSyncOnMember(m);
+                  const isRecipient = effectiveRecipients.includes(mid);
                   return (
-                    <label key={mid} className={`flex items-center gap-2 text-sm ${eligible ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}>
-                      <input type="checkbox" checked={recipients.includes(mid)} disabled={!eligible || busy}
-                        onChange={(e) => setRecipients((prev) => e.target.checked ? [...prev, mid] : prev.filter((x) => x !== mid))} className="w-4 h-4" />
-                      <span>{mid}{m.TaskTtl ? ` — ${m.TaskTtl}` : ''}{mid === Number(taskId) ? ' (کار جاری)' : ''}{!eligible ? ' (مستثنا از همگام‌سازی)' : ''}</span>
-                    </label>
+                    <div key={mid} className={`flex items-center gap-2 text-sm ${isRecipient ? '' : 'opacity-60'}`}>
+                      <span>{isRecipient ? '✓' : '—'}</span>
+                      <span>{mid}{m.TaskTtl ? ` — ${m.TaskTtl}` : ''}{mid === Number(taskId) ? ' (کار جاری)' : ''}{!eligible ? ' (مستثنا از همگام‌سازی)' : (isRecipient ? '' : ' (گیرنده نیست)')}</span>
+                    </div>
                   );
                 })}
               </div>
@@ -760,10 +760,11 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
                     <input type="radio" name="follow-delete-scope" checked={deleteScope === 'task'} onChange={() => { setDeleteScope('task'); deleteScopeRef.current = 'task'; }} className="w-4 h-4" />
                     فقط نسخهٔ همین کار حذف شود (پیش‌فرض)
                   </label>
-                  <label className="flex items-center gap-2 cursor-pointer text-sm font-bold">
-                    <input type="radio" name="follow-delete-scope" checked={deleteScope === 'batch'} onChange={() => { setDeleteScope('batch'); deleteScopeRef.current = 'batch'; }} className="w-4 h-4" />
+                  <label className={`flex items-center gap-2 text-sm font-bold ${originExcluded ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+                    <input type="radio" name="follow-delete-scope" checked={deleteScope === 'batch'} disabled={originExcluded} onChange={() => { setDeleteScope('batch'); deleteScopeRef.current = 'batch'; }} className="w-4 h-4" />
                     کل سابقهٔ گروهی برای همهٔ گیرندگان حذف شود
                   </label>
+                  {originExcluded && <p className="text-xs text-red-800">چون این کار مستثناست، حذف فقط روی همین کار اعمال می‌شود.</p>}
                 </div>
                 <p className="text-xs text-gray-700 mb-4">شرح کارها برنمی‌گردد؛ زمان‌بندی و وضعیت اتمام کار تغییر نمی‌کند.</p>
                 {deleteScope === 'batch' && excludedIds.length > 0 && (

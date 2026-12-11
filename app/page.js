@@ -19,6 +19,7 @@ import RescheduleStartModal from "@/components/RescheduleStartModal";
 import GroupCreateModal from "@/components/GroupCreateModal";
 import AddToGroupModal from "@/components/AddToGroupModal";
 import LeaveGroupModal from "@/components/LeaveGroupModal";
+import GroupInfoModal from "@/components/GroupInfoModal";
 import { placeRules, normalizeFa, normalizeDigits } from "@/lib/assetRules";
 import { showToast, showConfirm, showPersistentToast } from "@/lib/toast";
 
@@ -93,6 +94,7 @@ export default function Home() {
   const [showAddToGroupModal, setShowAddToGroupModal] = useState(false);
   const [showLeaveGroupModal, setShowLeaveGroupModal] = useState(false);
   const [showDissolveGroupModal, setShowDissolveGroupModal] = useState(false);
+  const [groupInfoTaskId, setGroupInfoTaskId] = useState(null);
   const toggleGroupId = (id) => setGroupIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const cancelGroup = () => { setGroupMode(false); setGroupIds([]); setShowGroupModal(false); };
   const [groupLabels, setGroupLabels] = useState({});
@@ -571,6 +573,38 @@ export default function Home() {
     setReloadKey((k) => k + 1);
   };
 
+  const handleShowUnfinished = async () => {
+    setShowSearch(false);
+    setTasksLoading(true);
+    try {
+      const res = await fetch("/api/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ unfinished: true }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.success || !Array.isArray(d.data)) {
+        showToast("خطا: " + (d.error || "نامشخص"), "error");
+        return;
+      }
+      loadTypeRef.current = "search";
+      searchSourceRef.current = { kind: "unfinished", payload: { unfinished: true } };
+      searchNeedsRefreshRef.current = false;
+      loadRequestRef.current++;
+      setLoadError("");
+      const orderedRows = sortByStart(d.data || []);
+      searchRowsRef.current = orderedRows;
+      setTasks(orderedRows.slice(0, PAGE_SIZE));
+      setTotalFiltered(orderedRows.length);
+      setPage(1);
+      setIsSearchView(true);
+    } catch {
+      showToast("خطا در ارتباط با سرور.", "error");
+    } finally {
+      setTasksLoading(false);
+    }
+  };
+
   const handleReschedule = () => setShowRescheduleStart(true);
 
   const doReschedule = async (startLocal) => {
@@ -770,6 +804,7 @@ export default function Home() {
           onSearch={() => setShowSearch((s) => !s)}
           onComprehensiveSearch={() => setShowComprehensive((s) => !s)}
           onRefresh={handleRefresh}
+          onShowUnfinished={handleShowUnfinished}
           onReport={() => setShowReports(true)}
           onBackup={() => setShowBackup(true)}
           onAssets={() => setShowAssets(true)}
@@ -881,6 +916,7 @@ export default function Home() {
             selectedIds={groupIds}
             groupLabels={groupLabels}
             onToggleSelect={toggleGroupId}
+            onGroupInfo={(t) => setGroupInfoTaskId(Number(t.TaskID))}
             onComplete={handleComplete}
             onEdit={openEdit}
             onCopy={handleCopyTask}
@@ -1002,6 +1038,10 @@ export default function Home() {
       {showDissolveGroupModal && groupIds.length >= 1 && groupLabels[String(groupIds[0])]?.GroupID && (
         <LeaveGroupModal dissolve taskIds={groupIds} groupId={groupLabels[String(groupIds[0])].GroupID} originTaskId={groupIds[0]} onCancel={() => setShowDissolveGroupModal(false)}
           onDone={(data) => { const n = data?.leftTaskIds?.length || groupIds.length; setShowDissolveGroupModal(false); cancelGroup(); showToast(`گروه منحل شد؛ ${n} کار مستقل شدند.`, "success"); setReloadKey((k) => k + 1); doReschedule(data?.rescheduleStartLocal || null); }} />
+      )}
+      {groupInfoTaskId != null && (
+        <GroupInfoModal taskId={groupInfoTaskId} onClose={() => setGroupInfoTaskId(null)}
+          onSaved={() => { setGroupInfoTaskId(null); showToast("وضعیت همگام‌سازی پیگیری ذخیره شد؛ فقط روی پیگیری‌های بعدی اثر می‌گذارد.", "success"); setReloadKey((k) => k + 1); }} />
       )}
       {showRescheduleStart && (
         <RescheduleStartModal onCancel={() => setShowRescheduleStart(false)} onConfirm={doReschedule} />

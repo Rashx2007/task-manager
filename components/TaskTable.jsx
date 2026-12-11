@@ -151,6 +151,7 @@ export default function TaskTable({
   onFiltersChange,
   groupMode = false,
   groupLabels = {},
+  onGroupInfo,
   selectedIds = [],
   onToggleSelect,
   loading = false,
@@ -592,7 +593,12 @@ export default function TaskTable({
                 </td>
               )}
               <td title={groupLabels[String(t.TaskID)] ? `${groupLabels[String(t.TaskID)].Title} (${groupLabels[String(t.TaskID)].MemberCount} کار)` : ""}>
-                {groupLabels[String(t.TaskID)] ? `${groupLabels[String(t.TaskID)].GroupID} - ${groupLabels[String(t.TaskID)].Title}` : "-"}
+                {groupLabels[String(t.TaskID)] ? (
+                  <button type="button" className="text-teal-700 font-bold hover:underline" title="مشاهده اطلاعات گروه و همگام‌سازی پیگیری"
+                    onClick={(e) => { e.stopPropagation(); onGroupInfo && onGroupInfo(t); }}>
+                    {groupLabels[String(t.TaskID)].GroupID} - {groupLabels[String(t.TaskID)].Title}
+                  </button>
+                ) : "-"}
               </td>
               <td>
                 <TaskPurchaseTip taskId={t.TaskID} block>{startNumber + i + 1}</TaskPurchaseTip>

@@ -4,7 +4,7 @@ import { useState } from 'react';
 export default function Toolbar({
   onNewTask, onQuickCreate, onEdit, onDelete, onComplete, onSearch, onComprehensiveSearch,
   onRefresh, onReport, onBackup, onAssets, onPersons, onSettings,
-  onReschedule, onMoveFixed, onUpdateFolders, onCorrectPrio, onPriorityIncrease, disableNew = false,
+  onReschedule, onMoveFixed, onUpdateFolders, onCorrectPrio, onPriorityIncrease, onShowUnfinished, disableNew = false,
   onGroup, onGroupCancel, onAddToGroup, onLeaveGroup, onDissolveGroup, groupMode = false, groupCount = 0,
 }) {
   const [prioOpen, setPrioOpen] = useState(false);
@@ -59,6 +59,7 @@ export default function Toolbar({
               <button className={item} onClick={() => { setUpdOpen(false); onMoveFixed && onMoveFixed(); }}>جلو بردن کارهای زمان ثابت</button>
               <div className={head}>بروزرسانی</div>
               <button className={item} onClick={() => { setUpdOpen(false); onRefresh && onRefresh(); }}>بارگذاری مجدد صفحه</button>
+              <button className={item} onClick={() => { setUpdOpen(false); onShowUnfinished && onShowUnfinished(); }}>همهٔ کارهای ناتمام (بر اساس زمان شروع)</button>
               <button className={item} onClick={() => { setUpdOpen(false); onUpdateFolders && onUpdateFolders(); }}>بروزرسانی پوشهٔ پیش‌فرض دستگاه‌ها</button>
             </div>
           )}
