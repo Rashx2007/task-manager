@@ -206,6 +206,9 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
   const [fixedLoading, setFixedLoading] = useState(true);
   const [fixedError, setFixedError] = useState('');
   const [fixedRows, setFixedRows] = useState([]);
+  const [groupInfo, setGroupInfo] = useState(null);
+  const [groupReadFailed, setGroupReadFailed] = useState(false);
+  const [groupLoading, setGroupLoading] = useState(true);
   const isFixed = priority === 'زمان انجام ثابت';
   const tableWrapRef = useRef(null);
 
@@ -300,6 +303,7 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
 
   useEffect(() => {
     let active = true; setReading(true); setReadError(''); setFixedLoading(true); setFixedError('');
+    setGroupInfo(null); setGroupReadFailed(false); setGroupLoading(true);
     (async () => {
       try {
         const res = await fetch(`/api/tasks/${taskId}`);
@@ -329,6 +333,17 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
       } catch { if (active) setReadError('دریافت زمان‌بندی کار ناموفق بود.'); }
       finally { if (active) setReading(false); }
     })();
+    fetch(`/api/task-groups?taskId=${encodeURIComponent(taskId)}`, { cache: 'no-store' })
+      .then(async (r) => {
+        const d = await r.json().catch(() => null);
+        if (!active) return;
+        if (r.ok && d?.success && d.data?.group) setGroupInfo(d.data.group);
+        else if (r.ok && d?.success) setGroupInfo(null);
+        else if (d?.code === 'TASK_GROUPS_NOT_READY') setGroupInfo(null);
+        else { setGroupReadFailed(true); setReadError('دریافت اطلاعات گروه ناموفق بود؛ برای جلوگیری از ذخیرهٔ نادرست، مودال را ببندید و دوباره باز کنید.'); }
+      })
+      .catch(() => { if (active) { setGroupReadFailed(true); setReadError('دریافت اطلاعات گروه ناموفق بود؛ برای جلوگیری از ذخیرهٔ نادرست، مودال را ببندید و دوباره باز کنید.'); } })
+      .finally(() => { if (active) setGroupLoading(false); });
     fetch('/api/load-data?type=fixed&limit=1000')
       .then((r) => r.json())
       .then((d) => { if (!active) return; if (!d.success) throw new Error(); setFixedRows(d.data || []); })
@@ -344,8 +359,10 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
   }, [onClose]);
 
   const save = async () => {
+    if (groupReadFailed) { alert('خواندن اطلاعات گروه ناموفق بود؛ مودال را ببندید و دوباره باز کنید.'); return; }
     if (!priority || priority === 'نامشخص') { alert('لطفاً الویت را انتخاب کنید!'); return; }
     const body = { taskId, priority };
+    if (groupInfo?.GroupID) body.expectedGroupVersion = groupInfo.Version;
     if (isFixed) {
       const s = startRef.current;
       const e2 = endRef.current;
@@ -383,7 +400,7 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
   const inp = 'search-input w-full';
   const fmtFa = (v) => (v ? new Date(v).toLocaleString('fa-IR', { timeZone: 'UTC' }) : '-');
 
-  if (reading || readError) return <ReadLoadingModal title="دریافت اولویت و زمان" taskId={taskId} error={readError} onClose={onClose} />;
+  if (reading || groupLoading || readError) return <ReadLoadingModal title="دریافت اولویت و زمان" taskId={taskId} error={readError} onClose={onClose} />;
   return (
     <div className="fixed inset-0 bg-black/60 z-[10000] flex items-center justify-center p-4"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
