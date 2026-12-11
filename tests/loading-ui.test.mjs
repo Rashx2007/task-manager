@@ -79,6 +79,12 @@ test('Initial forms have loading/error boundary instead of editable empty/defaul
   }
   const modal = await read('components/ReadLoadingModal.jsx'); assert.ok(modal.includes('onClick={onClose}')); assert.ok(modal.includes('role="alert"'));
 });
+test('TimeDateModal shows the current group and sends its version on save', async () => {
+  const source = await read('components/TimeDateModal.jsx');
+  assert.ok(source.includes("expectedGroupVersion = groupInfo.Version"));
+  assert.ok(source.includes('تغییر اولویت و زمان روی همهٔ اعضای فعال این گروه اعمال می‌شود'));
+  assert.ok(source.includes('groupInfo?.GroupID'));
+});
 test('Persons, devices, fixed schedule and follows guard their empty messages during reads/errors', async () => {
   const requirements = [
     ['PersonsModal', '!reading && !readError && list.length === 0'],

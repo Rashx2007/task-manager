@@ -425,6 +425,12 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
         </div>
 
         <TaskContextHeader taskId={taskId} className="mb-4" />
+        {groupInfo?.GroupID && (
+          <div className="mb-4 border border-teal-700 rounded-lg p-3 bg-[#e6f3ef] text-sm">
+            <span className="font-bold">گروه: {groupInfo.GroupID} - {groupInfo.Title}</span>
+            <span className="block text-xs mt-1">تغییر اولویت و زمان روی همهٔ اعضای فعال این گروه اعمال می‌شود.</span>
+          </div>
+        )}
         {/* ✅ زمان ثبت کار — فقط خواندنی */}
         <div className="mb-4">
           <label className="block text-sm font-bold mb-1">زمان ثبت (غیرقابل ویرایش)</label>
