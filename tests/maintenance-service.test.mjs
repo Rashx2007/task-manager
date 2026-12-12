@@ -14,7 +14,7 @@ async function setup(opts = {}) {
   const tx = async (sql, params = []) => {
     calls.push({ sql, params });
     if (sql.includes('sp_getapplock')) return [{ LockResult: 0 }];
-    if (sql.includes('OBJECT_ID')) return opts.noSchema ? [{ planId: null, tplId: null, len: null }] : [{ planId: 1, tplId: 1, len: 1, planAssetId: 1, tplIntervalValue: 1, tplIntervalUnit: 1, tplDuration: 1, holId: 1 }];
+    if (sql.includes('OBJECT_ID')) return opts.noSchema ? [{ planId: null, tplId: null, len: null }] : [{ planId: 1, tplId: 1, len: 1, planAssetId: 1, tplIntervalValue: 1, tplIntervalUnit: 1, tplDuration: 1, holId: 1, itemParamName: 1, itemParamValue: 1 }];
     if (sql.includes('maintenance:holidays-load')) return state.holidays.filter(h => h.IsActive !== 0);
     if (sql.includes('maintenance:holiday-duplicate')) return [{ c: state.holidays.filter(h => h.HolidayDate === params[0] && (params[1] == null || h.HolidayID !== params[1])).length }];
     if (sql.includes('maintenance:holiday-insert')) { const r = { HolidayID: ++state.holidaySerial, HolidayDate: params[0], Title: params[1], Source: 'manual', IsActive: params[2] }; state.holidays.push(r); return [{ HolidayID: r.HolidayID }]; }
@@ -23,7 +23,7 @@ async function setup(opts = {}) {
     if (sql.includes('maintenance:holiday-delete')) { const i = state.holidays.findIndex(h => h.HolidayID === params[0]); if (i < 0) return []; return [state.holidays.splice(i, 1)[0]]; }
     if (sql.includes('maintenance:template-duplicate')) return [{ c: state.templates.filter(t => t.EquipmentType === params[0] && Number(t.IntervalValue) === Number(params[1]) && t.IntervalUnit === params[2] && (params[3] == null || t.TemplateID !== params[3])).length }];
     if (sql.includes('maintenance:template-insert')) { const r = { TemplateID: ++state.tplSerial, EquipmentType: params[0], Title: params[1], Description: params[2], IntervalValue: params[3], IntervalUnit: params[4], DurationMinutes: params[5], IsActive: 1 }; state.templates.push(r); return [{ TemplateID: r.TemplateID }]; }
-    if (sql.includes('maintenance:item-insert')) { state.items.push({ ItemID: ++state.itemSerial, TemplateID: params[0], Ordinal: params[1], ItemText: params[2], HoursText: params[3], Note: params[4] }); return []; }
+    if (sql.includes('maintenance:item-insert')) { state.items.push({ ItemID: ++state.itemSerial, TemplateID: params[0], Ordinal: params[1], ItemText: params[2], HoursText: params[3], ParameterName: params[4] ?? null, ParameterValue: params[5] ?? null, Note: params[6] ?? null }); return []; }
     if (sql.includes('maintenance:template-load')) return state.templates.filter(t => t.TemplateID === params[0]);
     if (sql.includes('maintenance:template-items')) return state.items.filter(i => i.TemplateID === params[0]).sort((a, b) => a.Ordinal - b.Ordinal);
     if (sql.includes('maintenance:template-update')) { const r = state.templates.find(t => t.TemplateID === params[6]); if (!r) return []; r.EquipmentType = params[0]; r.Title = params[1]; r.Description = params[2]; r.IntervalValue = params[3]; r.IntervalUnit = params[4]; r.DurationMinutes = params[5]; return [{ TemplateID: r.TemplateID }]; }
@@ -58,7 +58,7 @@ async function setup(opts = {}) {
   };
   const query = async (sql, params = []) => {
     calls.push({ sql, params, kind: 'query' });
-    if (sql.includes('OBJECT_ID')) return opts.noSchema ? [{ planId: null, tplId: null, len: null }] : [{ planId: 1, tplId: 1, len: 1, planAssetId: 1, tplIntervalValue: 1, tplIntervalUnit: 1, tplDuration: 1, holId: 1 }];
+    if (sql.includes('OBJECT_ID')) return opts.noSchema ? [{ planId: null, tplId: null, len: null }] : [{ planId: 1, tplId: 1, len: 1, planAssetId: 1, tplIntervalValue: 1, tplIntervalUnit: 1, tplDuration: 1, holId: 1, itemParamName: 1, itemParamValue: 1 }];
     if (sql.includes('maintenance:holidays-load')) return state.holidays.filter(h => h.IsActive !== 0);
     if (sql.includes('maintenance:holidays-list')) return [...state.holidays].sort((a, b) => String(a.HolidayDate).localeCompare(String(b.HolidayDate)));
     if (sql.includes('maintenance:task-template')) {
@@ -162,7 +162,7 @@ test('template CRUD, file import and grouped occurrence per matching asset', asy
     { AssetID: 12, AssetName: 'دیگ بخار', AssetNumber: 2, IsActive: 1 },
     { AssetID: 13, AssetName: 'پمپ', AssetNumber: 1, IsActive: 1 },
   );
-  const created = await h.api.createChecklistTemplate({ equipmentType: 'دیگ بخار', intervalValue: 1, intervalUnit: 'day', durationMinutes: 15, items: [{ text: 'سطح آب', hoursText: '7، 15، 23' }, { text: 'فشار', note: 'داخل محدوده باشد' }] });
+  const created = await h.api.createChecklistTemplate({ equipmentType: 'دیگ بخار', intervalValue: 1, intervalUnit: 'day', durationMinutes: 15, items: [{ text: 'سطح آب', hoursText: '7، 15، 23' }, { text: 'فشار گاز', paramName: 'فشار', paramValue: '۰٫۵ تا ۱ بار', note: 'داخل محدوده باشد' }] });
   assert.ok(created.templateId >= 1);
   // One checklist per equipment type + cadence.
   await assert.rejects(
@@ -177,6 +177,8 @@ test('template CRUD, file import and grouped occurrence per matching asset', asy
   assert.equal(boiler.DurationMinutes, 15);
   assert.equal(boiler.items.length, 2);
   assert.equal(boiler.items[0].ItemText, 'سطح آب');
+  assert.equal(boiler.items[1].ParameterName, 'فشار');
+  assert.equal(boiler.items[1].paramValue, '۰٫۵ تا ۱ بار');
   const imp = templates.find(t => t.TemplateID === imported.templateId);
   assert.equal(imp.Title, 'چک‌لیست هفتگی پمپ');
   assert.equal(imp.items.length, 2);

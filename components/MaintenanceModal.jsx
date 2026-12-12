@@ -24,7 +24,13 @@ const parseWallToDate = (s) => {
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : new Date();
 };
 const toPicker = (d) => new DateObject({ date: d, calendar: persian, locale: persian_fa });
-const emptyItemRow = () => ({ text: '', hoursText: '', note: '' });
+const emptyItemRow = () => ({ text: '', paramName: '', paramValue: '', hoursText: '', note: '' });
+const rowFromItem = (i) => {
+  const hoursText = i.HoursText ?? i.hoursText ?? '';
+  const paramName = i.ParameterName ?? i.paramName ?? (hoursText ? 'ساعت' : '');
+  const paramValue = i.ParameterValue ?? i.paramValue ?? (paramName === 'ساعت' ? hoursText : '');
+  return { text: i.ItemText ?? i.text ?? '', paramName, paramValue, hoursText, note: i.Note ?? i.note ?? '' };
+};
 
 export default function MaintenanceModal({ onCancel, onCreated, view: initialView = 'programs' }) {
   const [view, setView] = useState(initialView === 'checklists' ? 'checklists' : 'programs');
@@ -113,7 +119,13 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   };
 
   const saveTemplateConfirmed = async () => {
-    const items = tplItems.map((r) => ({ text: String(r.text || '').trim(), hoursText: String(r.hoursText || '').trim() || null, note: String(r.note || '') || null })).filter((r) => r.text);
+    const items = tplItems.map((r) => ({
+      text: String(r.text || '').trim(),
+      paramName: String(r.paramName || '').trim() || null,
+      paramValue: String(r.paramValue || '').trim() || null,
+      hoursText: String(r.paramName || '').trim() === 'ساعت' ? (String(r.paramValue || '').trim() || null) : (String(r.hoursText || '').trim() || null),
+      note: String(r.note || '') || null,
+    })).filter((r) => r.text);
     if (!tplForm.equipmentType.trim()) { setError('نوع دستگاه را وارد کنید.'); return; }
     if (!items.length) { setError('دست‌کم یک مورد برای چک‌لیست بنویسید.'); return; }
     const durationMinutes = Number(tplForm.hours || 0) * 60 + Number(tplForm.minutes || 0);
@@ -155,7 +167,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
       const text = await file.text();
       const parsed = parseChecklistText(text);
       if (!parsed.length) { setError('از فایل هیچ ردیفی از موارد چک‌لیست خوانده نشد.'); return; }
-      setTplItems(parsed.map((i) => ({ text: i.text, hoursText: i.hoursText || '', note: i.note || '' })));
+      setTplItems(parsed.map((i) => rowFromItem({ ...i, ItemText: i.text, HoursText: i.hoursText, ParameterName: i.paramName, ParameterValue: i.paramValue, Note: i.note })));
       showToast(`${parsed.length} سطر از فایل خوانده شد؛ سطرها را بازبینی و سپس چک‌لیست را ذخیره کنید.`, 'success');
     } catch { setError('خواندن فایل چک‌لیست انجام نشد.'); }
   };
@@ -168,7 +180,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
       intervalValue: String(tpl.IntervalValue ?? tpl.intervalValue ?? 1), intervalUnit: tpl.IntervalUnit || tpl.intervalUnit || 'day',
       hours: String(Math.floor(dur / 60)), minutes: String(dur % 60),
     });
-    setTplItems((tpl.items || []).length ? tpl.items.map((i) => ({ text: i.ItemText ?? i.text ?? '', hoursText: i.HoursText ?? i.hoursText ?? '', note: i.Note ?? i.note ?? '' })) : [emptyItemRow()]);
+    setTplItems((tpl.items || []).length ? tpl.items.map((i) => rowFromItem(i)) : [emptyItemRow()]);
   };
 
   const removeTemplate = (tpl) => {
@@ -467,14 +479,15 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
 
             <div className="font-bold text-sm mt-4 mb-1">موارد چک‌لیست</div>
             <div className="overflow-x-auto">
-              <table className="task-table w-full min-w-[560px]">
-                <thead><tr><th style={{ width: '8%' }} className="num-center">ردیف</th><th>مورد وارسی</th><th style={{ width: '18%' }} className="num-center">ساعت‌ها</th><th style={{ width: '28%' }}>توضیح</th><th style={{ width: '10%' }}></th></tr></thead>
+              <table className="task-table w-full min-w-[720px]">
+                <thead><tr><th style={{ width: '7%' }} className="num-center">ردیف</th><th>مورد وارسی</th><th style={{ width: '16%' }}>پارامتر</th><th style={{ width: '18%' }} className="num-center">مقدار</th><th style={{ width: '24%' }}>توضیح</th><th style={{ width: '8%' }}></th></tr></thead>
                 <tbody>
                   {tplItems.map((row, i) => (
                     <tr key={i}>
                       <td className="num-center">{i + 1}</td>
                       <td><input className={inp} value={row.text} placeholder="متن مورد وارسی" onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, text: e.target.value } : r)))} /></td>
-                      <td className="num-center"><input className={`${inp} text-center`} value={row.hoursText} placeholder="۷، ۱۵، ۲۳" onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, hoursText: e.target.value } : r)))} /></td>
+                      <td><input className={inp} value={row.paramName} placeholder="ساعت، فشار، آمپر…" onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, paramName: e.target.value } : r)))} /></td>
+                      <td className="num-center"><input className={`${inp} text-center`} value={row.paramValue} placeholder="۷، ۱۵، ۲۳" onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, paramValue: e.target.value } : r)))} /></td>
                       <td><input className={inp} value={row.note} onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, note: e.target.value } : r)))} /></td>
                       <td><button type="button" className="btn-danger px-2 py-0 text-xs" disabled={busy} onClick={() => setTplItems((p) => (p.length <= 1 ? p : p.filter((_, j) => j !== i)))}>حذف</button></td>
                     </tr>

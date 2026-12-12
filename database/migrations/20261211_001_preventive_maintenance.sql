@@ -145,10 +145,20 @@ BEGIN
         Ordinal INT NOT NULL,
         ItemText NVARCHAR(MAX) NOT NULL,
         HoursText NVARCHAR(100) NULL,
+        ParameterName NVARCHAR(100) NULL,
+        ParameterValue NVARCHAR(200) NULL,
         Note NVARCHAR(MAX) NULL,
         CONSTRAINT UQ_ChecklistItem_Ordinal UNIQUE (TemplateID, Ordinal)
     );
 END;
+GO
+
+-- Generalized per-item parameter (e.g. فشار، دما، آمپر، فشار کپسول) besides the legacy ساعت column.
+IF COL_LENGTH(N'dbo.ChecklistItem_tbl', N'ParameterName') IS NULL
+    ALTER TABLE dbo.ChecklistItem_tbl ADD ParameterName NVARCHAR(100) NULL;
+GO
+IF COL_LENGTH(N'dbo.ChecklistItem_tbl', N'ParameterValue') IS NULL
+    ALTER TABLE dbo.ChecklistItem_tbl ADD ParameterValue NVARCHAR(200) NULL;
 GO
 
 IF COL_LENGTH(N'dbo.MaintenancePlan_tbl', N'TemplateID') IS NULL

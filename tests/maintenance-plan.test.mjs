@@ -72,6 +72,24 @@ test('fixed Jalali holidays and Thu/Fri are non-work dates', () => {
   assert.equal(isNonWorkDateMs(at(2026, 10, 6, 8, 0)), true);
   assert.equal(isNonWorkDateMs(at(2026, 10, 1, 8, 0)), false);
 });
+test('checklist text parser supports generalized parameter columns', () => {
+  const items = parseChecklistText('ردیف\tموارد\tپارامتر\tمقدار\tتوضیح\n۱\tفشار گاز قبل از رگلاتور\tفشار\t۰٫۵ تا ۱ بار\tدر محدوده باشد\n۲\tسطح آب\tساعت\t۷، ۱۵، ۲۳\t\n۳\tبازدید چشمی فن');
+  assert.equal(items.length, 3);
+  assert.equal(items[0].paramName, 'فشار');
+  assert.equal(items[0].paramValue, '۰٫۵ تا ۱ بار');
+  assert.equal(items[0].note, 'در محدوده باشد');
+  assert.equal(items[1].paramName, 'ساعت');
+  assert.equal(items[1].paramValue, '۷، ۱۵، ۲۳');
+  assert.equal(items[1].hoursText, null);
+  assert.equal(items[2].paramName, null);
+  assert.ok(checklistDescriptionText(items).includes('پارامتر: فشار: ۰٫۵ تا ۱ بار'));
+});
+test('legacy hour rows still parse as hours', () => {
+  const items = parseChecklistText('سطح آب | 7، 15، 23 | یادداشت');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].hoursText, '7، 15، 23');
+  assert.equal(items[0].paramName, null);
+});
 test('duration parser accepts valid and rejects invalid hour/minute pairs', () => {
   assert.equal(parseDurationMinutes(1, 30), 90);
   assert.equal(parseDurationMinutes('0', '5'), 5);
