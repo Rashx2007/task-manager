@@ -5,9 +5,12 @@ import { TaskGroupError } from '@/lib/task-groups';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const reply = (body, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-const failure = error => error instanceof TaskGroupError
-  ? reply({ success: false, error: error.message, code: error.code }, error.status)
-  : reply({ success: false, error: 'عملیات نگهداری پیشگیرانه انجام نشد؛ دوباره تلاش کنید.', code: 'MAINTENANCE_FAILED' }, 500);
+const failure = error => {
+  if (error instanceof TaskGroupError) return reply({ success: false, error: error.message, code: error.code }, error.status);
+  // خطای پیش‌بینی‌نشده برای کاربر عمومی می‌ماند، ولی علت واقعی در کنسول سرور ثبت می‌شود.
+  console.error('[maintenance] خطای پیش‌بینی‌نشده:', error);
+  return reply({ success: false, error: 'عملیات نگهداری پیشگیرانه انجام نشد؛ دوباره تلاش کنید.', code: 'MAINTENANCE_FAILED' }, 500);
+};
 
 export async function GET(request) {
   try {

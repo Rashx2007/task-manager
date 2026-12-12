@@ -1,6 +1,6 @@
 //components/MaintenanceModal.jsx
 'use client';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import DatePicker, { DateObject } from 'react-multi-date-picker';
 import persian from 'react-date-object/calendars/persian';
 import persian_fa from 'react-date-object/locales/persian_fa';
@@ -36,6 +36,10 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   const [assets, setAssets] = useState([]);
   const [persons, setPersons] = useState([]);
   const [workHours, setWorkHours] = useState(null);
+  const [fixedRows, setFixedRows] = useState([]);
+  const [fixedLoading, setFixedLoading] = useState(true);
+  const [fixedError, setFixedError] = useState('');
+  const fixedTableWrapRef = useRef(null);
 
   const [tplForm, setTplForm] = useState({ equipmentType: '', intervalValue: '1', intervalUnit: 'day', hours: '0', minutes: '15', description: '' });
   const [tplItems, setTplItems] = useState([emptyItemRow()]);
@@ -74,6 +78,13 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
       const sd = await sres.json().catch(() => null);
       if (sres.ok && sd?.success) setWorkHours(sd.data || null);
     } catch {}
+    try {
+      setFixedLoading(true); setFixedError('');
+      const fres = await fetch('/api/load-data?type=fixed&limit=1000', { cache: 'no-store' });
+      const fd = await fres.json().catch(() => null);
+      if (!fres.ok || !fd?.success) throw new Error();
+      setFixedRows(fd.data || []);
+    } catch { setFixedError('دریافت کارهای زمان ثابت ناموفق بود.'); } finally { setFixedLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -172,11 +183,11 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
     const tid = e.target.value;
     const tpl = templates.find((t) => String(t.TemplateID) === String(tid));
     if (tpl) {
-      const dur = Number(tpl.DurationMinutes ?? tpl.durationMinutes ?? 0);
+      // فقط عنوان و تناوب از چک‌لیست می‌آیند؛ مدت انجام کار در برنامه جداگانه از کاربر گرفته می‌شود
+      // و مدتِ خودِ چک‌لیست برای کارها اعمال اجباری ندارد.
       setForm((p) => ({
         ...p, templateId: tid, title: tpl.Title, assetId: '',
         intervalValue: String(tpl.IntervalValue ?? tpl.intervalValue ?? 1), intervalUnit: tpl.IntervalUnit || tpl.intervalUnit || 'day',
-        hours: String(Math.floor(dur / 60)), minutes: String(dur % 60),
       }));
     } else {
       // بازگشت به «بدون چک‌لیست»: همهٔ فیلدهای خودکارپرشده خالی و تجهیز دوباره قابل انتخاب می‌شود.
@@ -204,6 +215,37 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
     }
     return reasons;
   };
+
+  // مقایسه بر مبنای «زمان دیواری»؛ دقیقاً مانند مودال اولویت-زمان.
+  const wall = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes());
+  const wallOfRow = (v) => {
+    const dt = v ? new Date(v) : null;
+    if (!dt || isNaN(dt.getTime())) return NaN;
+    return Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate(), dt.getUTCHours(), dt.getUTCMinutes());
+  };
+  const formDurationMs = (Number(form.hours || 0) * 60 + Number(form.minutes || 0)) * 60000;
+  // شناسهٔ کارهای زمان‌ثابت متداخل با بازهٔ [اولین شروع، اولین شروع + مدت] فرم برنامه.
+  const conflictIds = useMemo(() => {
+    const ids = new Set();
+    if (!anchorDate || !(formDurationMs > 0)) return ids;
+    const s = wall(anchorDate);
+    const e = s + formDurationMs;
+    for (const r of fixedRows) {
+      if (editingPlanId && Number(r.MaintenancePlanID) === Number(editingPlanId)) continue; // رخدادهای خودِ همین برنامه
+      const rs = wallOfRow(r.DueDateTime);
+      const re = wallOfRow(r.EndDateTime);
+      if (isNaN(rs) || isNaN(re)) continue;
+      if (s < re && rs < e) ids.add(Number(r.TaskID));
+    }
+    return ids;
+  }, [fixedRows, anchorDate, formDurationMs, editingPlanId]);
+  // اسکرول جدول به اولین ردیف متداخل، مانند مودال اولویت-زمان.
+  useEffect(() => {
+    if (conflictIds.size === 0) return;
+    const first = [...conflictIds][0];
+    const el = fixedTableWrapRef.current?.querySelector(`tr[data-tid="${first}"]`);
+    if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [conflictIds]);
 
   const planBody = (extra = {}) => ({
     title: form.title.trim(),
@@ -244,14 +286,24 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
     const dur = Number(form.hours || 0) * 60 + Number(form.minutes || 0);
     if (!Number.isSafeInteger(dur) || dur < 1) { setError('مدت انجام را مشخص کنید؛ مدت باید دست‌کم یک دقیقه باشد.'); return; }
     const reasons = anchorWarnings(anchorDate);
+    const proceed = () => {
+      if (conflictIds.size > 0) {
+        showConfirm(`بازهٔ انتخاب‌شده با ${conflictIds.size} کار زمان‌ثابت تداخل دارد (ردیف‌های قرمز در جدول پایین فرم). برنامه با همان زمان ثبت شود؟`, {
+          type: 'warn', confirmText: 'ثبت با همان زمان', cancelText: 'انصراف',
+          onConfirm: () => { createPlan(true); },
+        });
+        return;
+      }
+      createPlan(false);
+    };
     if (reasons.length) {
       showConfirm(`زمان شروع انتخاب‌شده ${reasons.join(' و ')} است. برنامه با همین زمان ثبت شود؟`, {
         type: 'warn', confirmText: 'ثبت با همین زمان', cancelText: 'انصراف',
-        onConfirm: () => { createPlan(false); },
+        onConfirm: proceed,
       });
       return;
     }
-    createPlan(false);
+    proceed();
   };
 
   const resetPlanForm = () => {
@@ -272,10 +324,17 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
     setAnchorDate(parseWallToDate(p.AnchorDueDateTime));
   };
 
-  const savePlanEdit = () => {
+  const savePlanEdit = (skipConflictCheck = false) => {
     if (!form.title.trim()) { setError('عنوان وارسی را وارد کنید.'); return; }
     const dur = Number(form.hours || 0) * 60 + Number(form.minutes || 0);
     if (!Number.isSafeInteger(dur) || dur < 1) { setError('مدت انجام را مشخص کنید؛ مدت باید دست‌کم یک دقیقه باشد.'); return; }
+    if (!skipConflictCheck && conflictIds.size > 0) {
+      showConfirm(`بازهٔ انتخاب‌شده با ${conflictIds.size} کار زمان‌ثابت تداخل دارد (ردیف‌های قرمز در جدول پایین فرم). ادامه داده شود؟`, {
+        type: 'warn', confirmText: 'ادامه', cancelText: 'انصراف',
+        onConfirm: () => { savePlanEdit(true); },
+      });
+      return;
+    }
     showConfirm('تغییر این برنامه روی رخدادهایی که از این پس ساخته می‌شوند اثر می‌گذارد و رخدادهای ساخته‌شدهٔ قبلی تغییر نمی‌کنند. ذخیره شود؟', {
       type: 'warn', confirmText: 'ذخیرهٔ تغییرات', cancelText: 'انصراف',
       onConfirm: async () => {
@@ -327,6 +386,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
         });
         return;
       }
+      showToast('رخداد بعدی نگهداشت ساخته شد.', 'success');
       await load();
     } catch (e) { setError(e.message); showToast(e.message, 'error'); } finally { setBusy(false); }
   };
@@ -348,6 +408,16 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" dir="rtl">
+      <style>{`
+        .task-table tbody tr.row-conflict,
+        .task-table tbody tr.row-conflict > td {
+          background: #fecaca !important;
+        }
+        .task-table tbody tr.row-conflict > td {
+          color: #7f1d1d;
+          font-weight: 700;
+        }
+      `}</style>
       <div className="bg-white rounded-lg shadow-xl p-5 w-[48rem] max-w-[95vw] max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
           <h3 className="font-bold">نگهداشت پیشگیرانه تجهیزات (PM)</h3>
@@ -478,14 +548,54 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                   {renderInterval(form.intervalValue, (e) => setForm((p) => ({ ...p, intervalValue: e.target.value })), form.intervalUnit, (e) => setForm((p) => ({ ...p, intervalUnit: e.target.value, intervalValue: '1' })), !!selectedTemplate)}
                   {selectedTemplate && <p className="text-[11px] text-gray-600 mt-1">از چک‌لیست گرفته شده و غیرقابل تغییر است.</p>}
                 </div>
-                <div><label className="block text-xs font-bold mb-1">مدت انجام (ساعت:دقیقه) {selectedTemplate ? '' : '*'}</label>
+                <div><label className="block text-xs font-bold mb-1">مدت انجام کار (ساعت:دقیقه) *</label>
                   <div className="flex gap-2">
-                    <input type="number" min="0" max="23" className={inpH} value={form.hours} disabled={!!selectedTemplate} onChange={set('hours')} />
-                    <input type="number" min="0" max="59" className={inpH} value={form.minutes} disabled={!!selectedTemplate} onChange={set('minutes')} />
+                    <input type="number" min="0" max="23" className={inpH} value={form.hours} onChange={set('hours')} />
+                    <input type="number" min="0" max="59" className={inpH} value={form.minutes} onChange={set('minutes')} />
                   </div>
-                  {selectedTemplate && <p className="text-[11px] text-gray-600 mt-1">از مدت انجام چک‌لیست گرفته شده و غیرقابل تغییر است.</p>}
+                  <p className="text-[11px] text-gray-600 mt-1">این مدت برای کارهای این برنامه است و مستقل از مدت انجامِ خودِ چک‌لیست وارد می‌شود.</p>
                 </div>
                 <div className="sm:col-span-2"><label className="block text-xs font-bold mb-1">شرح وارسی (فقط بدون چک‌لیست)</label><textarea className={inp} rows={2} value={form.description} onChange={set('description')} /></div>
+              </div>
+              <div className="mt-3">
+                <label className="block text-xs font-bold mb-1">کارهای دارای زمان انجام ثابت (برای انتخاب بازهٔ خالی)</label>
+                <div ref={fixedTableWrapRef} className="overflow-auto max-h-48 rounded border border-teal-700">
+                  <table className="task-table w-full min-w-[760px]">
+                    <thead>
+                      <tr><th>کدکار</th><th>موضوع</th><th>الویت</th><th>طول بازه</th><th>زمان آغاز</th><th>زمان پایان</th><th>وضعیت</th></tr>
+                    </thead>
+                    <tbody>
+                      {!fixedLoading && !fixedError && fixedRows.length === 0 && <tr><td colSpan={7} className="text-center py-3">موردی وجود ندارد</td></tr>}
+                      {(fixedLoading || fixedError) && <tr><td colSpan={7}>{fixedLoading ? <LoadingIndicator label="دریافت کارهای زمان ثابت" /> : <p role="alert" className="text-red-800 p-3">{fixedError}</p>}</td></tr>}
+                      {!fixedLoading && !fixedError && fixedRows.map((r) => {
+                        const bad = conflictIds.has(Number(r.TaskID));
+                        return (
+                          <tr
+                            key={r.TaskID}
+                            data-tid={r.TaskID}
+                            className={bad ? 'row-conflict' : ''}
+                            style={bad ? { outline: '2px solid #dc2626', outlineOffset: '-2px' } : undefined}
+                          >
+                            <td>{r.TaskID}</td>
+                            <td style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.TaskTtl || ''}>
+                              {r.TaskTtl || '-'}
+                            </td>
+                            <td>{r.Priorities}</td>
+                            <td>{r.Durationtime}</td>
+                            <td>{fmtWall(r.DueDateTime)}</td>
+                            <td>{fmtWall(r.EndDateTime)}</td>
+                            <td>{Number(r.Complited) === 1 ? 'اتمام' : 'جاری'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {conflictIds.size > 0 && (
+                  <div className="mt-1 text-xs text-red-700 font-bold">
+                    ⚠ {conflictIds.size} کار با بازهٔ انتخاب‌شده تداخل دارد (ردیف‌های قرمز).
+                  </div>
+                )}
               </div>
               <div className="flex gap-2 justify-end mt-3">
                 {editingPlanId && <button type="button" className="btn-danger" disabled={busy} onClick={resetPlanForm}>لغو ویرایش</button>}

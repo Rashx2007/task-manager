@@ -538,6 +538,21 @@ body {
   background: #3b82f6;
 }
 
+.row-action-print {
+  background: #7c3aed;
+}
+
+/* ✅ سطر کار نگهداشت پیشگیرانه (PM): زمینهٔ نیلی ملایم روی همهٔ خانه‌ها */
+.task-table tbody tr.maintenance-row > td {
+  background: #e0e7ff;
+}
+.task-table tbody tr.maintenance-row:hover > td {
+  background: #fbbf24;
+}
+.task-table tbody tr.task-row-selected.maintenance-row > td {
+  background: #fc7470;
+}
+
 /* ✅ کمبوباکس بازشو در مودال دستگاه */
 .combo-btn {
   position: absolute;

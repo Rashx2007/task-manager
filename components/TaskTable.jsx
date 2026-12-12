@@ -582,9 +582,10 @@ export default function TaskTable({
               key={`${t.TaskID}-${t.AssetID ?? 0}-${t.SegNo ?? 0}-${i}`}
               onClick={() => onRowClick(t)}
               onDoubleClick={() => onEdit && onEdit(t)}
-              className={
-                selectedTask?.TaskID === t.TaskID ? "task-row-selected" : ""
-              }
+              className={[
+                selectedTask?.TaskID === t.TaskID ? "task-row-selected" : "",
+                t.MaintenancePlanID != null ? "maintenance-row" : "",
+              ].filter(Boolean).join(" ")}
               style={{ cursor: "pointer" }}
             >
               {groupMode && (
@@ -618,7 +619,7 @@ export default function TaskTable({
               <td>{t.Location || "-"}</td>
               <td className="max-w-[220px]">
                 <Tip tip={t.TaskTtl} block>
-                  <div className="truncate">{Number(t.SegNo) > 1 ? `(ادامه، قطعه ${t.SegNo}) ` : ''}{t.TaskTtl}{t.MaintenancePlanID != null && (<span className="mr-1 inline-block rounded bg-indigo-600 px-1 text-[10px] font-bold text-white align-middle" title="کار نگهداشت پیشگیرانه (PM)">🛠️ PM</span>)}</div>
+                  <div className="truncate">{t.MaintenancePlanID != null && (<span className="ml-1 inline-block rounded bg-indigo-600 px-1 text-[10px] font-bold text-white align-middle" title="کار نگهداشت پیشگیرانه (PM)">🛠️ PM</span>)}{Number(t.SegNo) > 1 ? `(ادامه، قطعه ${t.SegNo}) ` : ''}{t.TaskTtl}</div>
                 </Tip>
               </td>
               <td className="max-w-[320px]">
@@ -670,14 +671,14 @@ export default function TaskTable({
                   {t.MaintenancePlanID != null && onPrintChecklist && (
                     <button
                       type="button"
-                      className="row-action row-action-copy"
+                      className="row-action row-action-print"
                       title="چاپ چک‌لیست نگهداشت (A4)"
                       onClick={(e) => {
                         e.stopPropagation();
                         onPrintChecklist(t);
                       }}
                     >
-                      🖨
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
                     </button>
                   )}
                   <button

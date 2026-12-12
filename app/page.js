@@ -1088,7 +1088,7 @@ export default function Home() {
       )}
       {maintenanceView && (
         <MaintenanceModal view={maintenanceView} menuView={maintenanceView} onCancel={() => setMaintenanceView(null)}
-          onCreated={(data) => { setMaintenanceView(null); showToast("برنامهٔ نگهداشت ثبت شد و اولین رخداد ساخته شد.", "success"); setReloadKey((k) => k + 1); if (data?.firstStartLocal) doReschedule(data.firstStartLocal); }} />
+          onCreated={async (data) => { setMaintenanceView(null); setReloadKey((k) => k + 1); if (data?.firstStartLocal) await doReschedule(data.firstStartLocal); showToast("برنامهٔ نگهداشت ثبت شد و اولین رخداد ساخته شد.", "success", 8000); }} />
       )}
       {showRescheduleStart && (
         <RescheduleStartModal onCancel={() => setShowRescheduleStart(false)} onConfirm={doReschedule} />

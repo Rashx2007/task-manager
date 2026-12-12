@@ -130,6 +130,17 @@ test('invalid interval unit or duration fails before any SQL', async () => {
     assert.equal(h.calls.length, 0);
   }
 });
+test('plan duration is mandatory from the user even when a template is selected', async () => {
+  const h = await setup();
+  const tpl = await h.api.createChecklistTemplate({ equipmentType: 'دیگ بخار', intervalValue: 1, intervalUnit: 'day', durationMinutes: 15, items: [{ text: 'سطح آب' }] });
+  const before = h.calls.length;
+  await assert.rejects(
+    h.api.createMaintenancePlan({ templateId: tpl.templateId, title: 'چک‌لیست روزانه دیگ بخار', intervalValue: 1, intervalUnit: 'day', anchorStartLocal: '2026-11-01 07:00:00', hours: 0, minutes: 0 }),
+    code('INVALID_DURATION'),
+  );
+  assert.equal(h.calls.length, before); // rejected before any SQL write for the plan
+  assert.equal(h.state().plans.length, 0);
+});
 test('missing maintenance schema stops create with the migration reminder', async () => {
   const h = await setup({ noSchema: true });
   await assert.rejects(h.api.createMaintenancePlan(body()), code('MAINTENANCE_NOT_INSTALLED'));
@@ -162,14 +173,17 @@ test('template CRUD, file import and grouped occurrence per matching asset', asy
   assert.equal(imp.Title, 'چک‌لیست هفتگی پمپ');
   assert.equal(imp.items.length, 2);
   assert.equal(imp.items[1].ItemText, 'روغن‌کاری');
-  // Duration/cadence come from the template even if the plan body sends other values.
-  const r = await h.api.createMaintenancePlan({ templateId: created.templateId, title: 'چک‌لیست روزانه دیگ بخار', equipmentName: 'دیگ بخار', intervalValue: 5, intervalUnit: 'day', anchorStartLocal: '2026-11-01 07:00:00', hours: 3, minutes: 0 });
+  // Cadence comes from the template, but the occurrence duration is the plan's own
+  // user-entered duration (20 minutes here), NOT the checklist estimate (15 minutes).
+  const r = await h.api.createMaintenancePlan({ templateId: created.templateId, title: 'چک‌لیست روزانه دیگ بخار', equipmentName: 'دیگ بخار', intervalValue: 5, intervalUnit: 'day', anchorStartLocal: '2026-11-01 07:00:00', hours: 0, minutes: 20 });
   assert.equal(r.occurrence.taskIds.length, 2);
   assert.ok(r.occurrence.groupId >= 1);
   const occTasks = h.state().tasks.filter(t => t.MaintenancePlanID === r.planId);
   assert.equal(occTasks.length, 2);
   assert.deepEqual(occTasks.map(t => t.MaintenanceOccurrenceKey).sort(), [`PM-${r.planId}-0-11`, `PM-${r.planId}-0-12`]);
-  assert.ok(occTasks.every(t => t.DueDateTime === '2026-11-01 07:00:00' && t.EndDateTime === '2026-11-01 07:15:00'));
+  assert.ok(occTasks.every(t => t.DueDateTime === '2026-11-01 07:00:00' && t.EndDateTime === '2026-11-01 07:20:00'));
+  assert.equal(h.state().plans.find(p => p.PlanID === r.planId).DurationMinutes, 20);
+  assert.equal(h.state().plans.find(p => p.PlanID === r.planId).IntervalValue, 1); // template cadence wins over body (5)
   assert.ok(occTasks.every(t => String(t.Descriptions).includes('سطح آب')));
   assert.equal(h.state().groupMembers.length, 2);
 });
