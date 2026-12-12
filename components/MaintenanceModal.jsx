@@ -36,6 +36,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   const [assets, setAssets] = useState([]);
   const [persons, setPersons] = useState([]);
   const [workHours, setWorkHours] = useState(null);
+  const [holidays, setHolidays] = useState([]);
   const [fixedRows, setFixedRows] = useState([]);
   const [fixedLoading, setFixedLoading] = useState(true);
   const [fixedError, setFixedError] = useState('');
@@ -58,6 +59,11 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
       if (!res.ok || !d?.success) throw new Error(d?.error || 'دریافت برنامه‌های نگهداشت انجام نشد.');
       setPlans(d.data || []);
     } catch (e) { setError(e.message); showToast(e.message, 'error'); } finally { setLoading(false); }
+    try {
+      const hres = await fetch('/api/maintenance?mode=holidays', { cache: 'no-store' });
+      const hd = await hres.json().catch(() => null);
+      if (hres.ok && hd?.success) setHolidays(hd.data || []);
+    } catch {}
     try {
       const tres = await fetch('/api/maintenance?mode=templates', { cache: 'no-store' });
       const td = await tres.json().catch(() => null);
@@ -206,7 +212,9 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
     const wallMs = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes());
     const wd = new Date(wallMs).getUTCDay();
     if (wd === 4 || wd === 5) reasons.push('روز غیرکاری (پنجشنبه/جمعه)');
-    if (isJalaliHolidayMs(wallMs)) reasons.push('تعطیل رسمی');
+    const gregKey = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    if (holidays.some((h) => h.IsActive && String(h.HolidayDate).slice(0, 10) === gregKey)) reasons.push('تعطیل رسمی (ثبت‌شده در تقویم)');
+    else if (isJalaliHolidayMs(wallMs)) reasons.push('تعطیل رسمی');
     if (workHours) {
       const toMin = (v) => { const m = String(v || '').match(/^(\d{2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
       const t = d.getHours() * 60 + d.getMinutes();
@@ -460,13 +468,13 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
             <div className="font-bold text-sm mt-4 mb-1">موارد چک‌لیست</div>
             <div className="overflow-x-auto">
               <table className="task-table w-full min-w-[560px]">
-                <thead><tr><th style={{ width: '8%' }}>ردیف</th><th>مورد وارسی</th><th style={{ width: '18%' }}>ساعت‌ها</th><th style={{ width: '28%' }}>توضیح</th><th style={{ width: '10%' }}></th></tr></thead>
+                <thead><tr><th style={{ width: '8%' }} className="num-center">ردیف</th><th>مورد وارسی</th><th style={{ width: '18%' }} className="num-center">ساعت‌ها</th><th style={{ width: '28%' }}>توضیح</th><th style={{ width: '10%' }}></th></tr></thead>
                 <tbody>
                   {tplItems.map((row, i) => (
                     <tr key={i}>
-                      <td>{i + 1}</td>
+                      <td className="num-center">{i + 1}</td>
                       <td><input className={inp} value={row.text} placeholder="متن مورد وارسی" onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, text: e.target.value } : r)))} /></td>
-                      <td><input className={inp} value={row.hoursText} placeholder="۷، ۱۵، ۲۳" onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, hoursText: e.target.value } : r)))} /></td>
+                      <td className="num-center"><input className={`${inp} text-center`} value={row.hoursText} placeholder="۷، ۱۵، ۲۳" onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, hoursText: e.target.value } : r)))} /></td>
                       <td><input className={inp} value={row.note} onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, note: e.target.value } : r)))} /></td>
                       <td><button type="button" className="btn-danger px-2 py-0 text-xs" disabled={busy} onClick={() => setTplItems((p) => (p.length <= 1 ? p : p.filter((_, j) => j !== i)))}>حذف</button></td>
                     </tr>
@@ -609,7 +617,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
             ) : (
               <div className="overflow-x-auto">
                 <table className="task-table w-full min-w-[720px]">
-                  <thead><tr><th>عنوان</th><th>تجهیز</th><th>چک‌لیست</th><th>تناوب</th><th>مدت</th><th>رخداد ساخته‌شده</th><th>رخداد بعدی</th><th>وضعیت</th><th></th></tr></thead>
+                  <thead><tr><th>عنوان</th><th>تجهیز</th><th>چک‌لیست</th><th>تناوب</th><th className="num-center">مدت</th><th className="num-center">رخداد ساخته‌شده</th><th>رخداد بعدی</th><th>وضعیت</th><th></th></tr></thead>
                   <tbody>
                     {plans.map((p) => {
                       const tpl = templates.find((t) => String(t.TemplateID) === String(p.TemplateID));
@@ -617,7 +625,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                         <tr key={p.PlanID}>
                           <td>{p.Title}</td><td>{p.EquipmentName || '-'}</td><td>{tpl ? tpl.Title : 'بدون چک‌لیست'}</td>
                           <td>{cadenceLabel(p.IntervalValue, p.IntervalUnit)}</td>
-                          <td>{fmtDuration(p.DurationMinutes)}</td><td>{p.OccurrenceCount}</td>
+                          <td className="num-center">{fmtDuration(p.DurationMinutes)}</td><td className="num-center">{p.OccurrenceCount}</td>
                           <td>{p.NextDueLocal ? fmtWall(p.NextDueLocal) : '—'}</td>
                           <td>{p.IsActive ? 'فعال' : 'غیرفعال'}</td>
                           <td>

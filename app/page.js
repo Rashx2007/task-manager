@@ -414,6 +414,43 @@ export default function Home() {
   useEffect(() => {
     loadTasks({}, 1);
   }, [loadTasks]);
+  // هشدار ابتدای هفته (شنبه): تعطیلات ثابت هفت روز آینده که هنوز در پایگاه داده ثبت نشده‌اند.
+  useEffect(() => {
+    const today = new Date();
+    if (today.getDay() !== 6) return;
+    let alive = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/maintenance?mode=holidays', { cache: 'no-store' });
+        const d = await res.json().catch(() => null);
+        if (!alive || !res.ok || !d?.success) return;
+        const dbSet = new Set((d.data || []).filter((h) => h.IsActive).map((h) => String(h.HolidayDate).slice(0, 10)));
+        const pad2 = (n) => String(n).padStart(2, '0');
+        const FIXED = ['01/01', '01/02', '01/03', '01/04', '01/12', '01/13', '03/14', '03/15', '11/22', '12/29', '12/30'];
+        const missing = [];
+        for (let i = 0; i < 7; i++) {
+          const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+          const key = `${day.getFullYear()}-${pad2(day.getMonth() + 1)}-${pad2(day.getDate())}`;
+          let jalali = '';
+          try {
+            const parts = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', { month: '2-digit', day: '2-digit' }).formatToParts(day);
+            const get = (t) => parts.find((x) => x.type === t)?.value || '';
+            jalali = `${get('month')}/${get('day')}`;
+          } catch {}
+          if (jalali && FIXED.includes(jalali) && !dbSet.has(key)) {
+            const fa = new Intl.DateTimeFormat('fa-IR-u-ca-persian-nu-latn', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(day);
+            missing.push(`${fa} (${key})`);
+          }
+        }
+        if (missing.length) {
+          showConfirm(`هشدار ابتدای هفته: تعطیلات ثابت زیر در تقویم پایگاه داده ثبت نشده‌اند و برای اعمال اثرشان در بازچینی باید ثبت شوند:\n${missing.join('\n')}\nبرای ثبت، منوی «نگهداشت پیشگیرانه» در نوار بالای صفحه و سپس گزینهٔ «تعطیلات تقویم» را باز کنید.`, {
+            type: 'warn', confirmText: 'متوجه شدم', cancelText: 'بستن',
+          });
+        }
+      } catch {}
+    })();
+    return () => { alive = false; };
+  }, []);
   useEffect(() => {
     if (observedReloadKeyRef.current !== reloadKey) {
       observedReloadKeyRef.current = reloadKey;
@@ -675,19 +712,25 @@ export default function Home() {
     }
   };
 
-  const handleMoveFixed = async () => {
-    const m = prompt("چند دقیقه جلو برده شود؟", "60");
+  const handleMoveFixed = async (acceptFixedHolidayTime = false, presetMinutes = null) => {
+    const m = presetMinutes ?? prompt("چند دقیقه جلو برده شود؟", "60");
     if (m === null) return;
     try {
       const res = await fetch("/api/move-fixed", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ minutes: Number(m) }),
+        body: JSON.stringify({ minutes: Number(m), acceptFixedHolidayTime: !!acceptFixedHolidayTime }),
       });
       const d = await res.json();
       if (d.success) {
         showToast("انجام شد.", "success");
         setReloadKey((k) => k + 1);
+      } else if (d.needsConfirm && Array.isArray(d.items) && d.items.length) {
+        const lines = d.items.map((it) => `• کار ${it.taskId}${it.title ? ` «${it.title}»` : ''}: ${(it.problems || []).join('؛ ')}`);
+        showConfirm(`هشدار: جلو بردن کارهای زمان ثابت، ${d.items.length} کار را روی تعطیلی یا خارج از ساعت کاری می‌برد:\n${lines.join('\n')}\nبا همان زمان‌ها جلو برده شود؟`, {
+          type: "warn", confirmText: "جلو بردن با همان زمان‌ها", cancelText: "انصراف",
+          onConfirm: () => { handleMoveFixed(true, m); },
+        });
       } else showToast("خطا: " + d.error, "error");
     } catch {
       showToast("خطا در ارتباط با سرور", "error");
@@ -1060,6 +1103,7 @@ export default function Home() {
         <SettingsModal
           onClose={() => setShowSettings(false)}
           onSaved={() => setReloadKey((k) => k + 1)}
+          onHolidayChanged={(dateLocal) => { showToast("تغییر تعطیلی ثبت شد؛ بازچینی از تاریخ تغییر انجام می‌شود.", "info"); doReschedule(`${dateLocal} 00:00`); }}
         />
       )}
       {showGroupModal && (

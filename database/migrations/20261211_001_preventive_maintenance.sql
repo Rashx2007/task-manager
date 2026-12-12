@@ -160,5 +160,51 @@ IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_MaintenancePlan_
         FOREIGN KEY (TemplateID) REFERENCES dbo.ChecklistTemplate_tbl (TemplateID);
 GO
 
+-- Editable calendar holidays: fixed-date Jalali holidays are seeded below;
+-- movable (lunar) holidays and one-off closures are added/corrected in the app
+-- (section «تعطیلات تقویم» in نگهداشت پیشگیرانه) or directly in this table.
+IF OBJECT_ID(N'dbo.MaintenanceHoliday_tbl', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.MaintenanceHoliday_tbl (
+        HolidayID INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_MaintenanceHoliday_tbl PRIMARY KEY,
+        HolidayDate DATE NOT NULL,
+        Title NVARCHAR(200) NOT NULL,
+        Source NVARCHAR(30) NOT NULL CONSTRAINT DF_MaintenanceHoliday_Source DEFAULT (N'manual'),
+        IsActive BIT NOT NULL CONSTRAINT DF_MaintenanceHoliday_IsActive DEFAULT (1),
+        CreatedAt DATETIME2(3) NOT NULL CONSTRAINT DF_MaintenanceHoliday_CreatedAt DEFAULT (SYSUTCDATETIME()),
+        ModifiedAt DATETIME2(3) NOT NULL CONSTRAINT DF_MaintenanceHoliday_ModifiedAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT UQ_MaintenanceHoliday_Date UNIQUE (HolidayDate),
+        CONSTRAINT CK_MaintenanceHoliday_Title CHECK (LEN(LTRIM(RTRIM(Title))) > 0)
+    );
+END;
+GO
+
+-- Seeded fixed-date Jalali holidays (1405 and 1406). Idempotent by date.
+INSERT INTO dbo.MaintenanceHoliday_tbl (HolidayDate, Title, Source)
+SELECT v.d, v.t, N'fixed-seed' FROM (VALUES
+    (CAST(N'2026-03-21' AS DATE), N'نوروز'),
+    (CAST(N'2026-03-22' AS DATE), N'نوروز'),
+    (CAST(N'2026-03-23' AS DATE), N'نوروز'),
+    (CAST(N'2026-03-24' AS DATE), N'نوروز'),
+    (CAST(N'2026-04-01' AS DATE), N'روز جمهوری اسلامی ایران'),
+    (CAST(N'2026-04-02' AS DATE), N'روز طبیعت'),
+    (CAST(N'2026-06-04' AS DATE), N'رحلت امام خمینی (ره)'),
+    (CAST(N'2026-06-05' AS DATE), N'قیام ۱۵ خرداد'),
+    (CAST(N'2027-02-11' AS DATE), N'پیروزی انقلاب اسلامی ایران'),
+    (CAST(N'2027-03-20' AS DATE), N'روز ملی‌شدن صنعت نفت ایران'),
+    (CAST(N'2027-03-21' AS DATE), N'نوروز'),
+    (CAST(N'2027-03-22' AS DATE), N'نوروز'),
+    (CAST(N'2027-03-23' AS DATE), N'نوروز'),
+    (CAST(N'2027-03-24' AS DATE), N'نوروز'),
+    (CAST(N'2027-04-01' AS DATE), N'روز جمهوری اسلامی ایران'),
+    (CAST(N'2027-04-02' AS DATE), N'روز طبیعت'),
+    (CAST(N'2027-06-04' AS DATE), N'رحلت امام خمینی (ره)'),
+    (CAST(N'2027-06-05' AS DATE), N'قیام ۱۵ خرداد'),
+    (CAST(N'2028-02-11' AS DATE), N'پیروزی انقلاب اسلامی ایران'),
+    (CAST(N'2028-03-19' AS DATE), N'روز ملی‌شدن صنعت نفت ایران')
+) AS v(d, t)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.MaintenanceHoliday_tbl h WHERE h.HolidayDate = v.d);
+GO
+
 COMMIT TRANSACTION;
 SELECT N'Applied successfully' AS Result;

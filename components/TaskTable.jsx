@@ -445,9 +445,10 @@ export default function TaskTable({
               const isFiltered = !draftActive && filters[col.key] != null;
               const isSorted = forceStartAscending ? col.key === "DueDateTime" : forceTaskIdDescending ? col.key === "TaskID" : sortKey === col.key;
               const isOpen = menu && menu.key === col.key;
+              const isNumericCol = ["row", "TaskID", "AssetNumber", "Floor", "DueDateTime", "EndDateTime", "status"].includes(col.key);
               return (
-                <th key={col.key}>
-                  <div className="flex items-center justify-between gap-1">
+                <th key={col.key} className={isNumericCol ? "num-center" : undefined}>
+                  <div className={`flex items-center gap-1 ${isNumericCol ? "justify-center" : "justify-between"}`}>
                     <span>{col.label}</span>
                     {(col.sortable || col.filterable) && (
                       <button
@@ -602,19 +603,19 @@ export default function TaskTable({
                   </button>
                 ) : "-"}
               </td>
-              <td>
+              <td className="num-center">
                 <TaskPurchaseTip taskId={t.TaskID} block>{startNumber + i + 1}</TaskPurchaseTip>
               </td>
-              <td>
+              <td className="num-center">
                 <Tip tip={`${submitTip(t)}\nاولویت: ${t.Priorities || "-"}`}>{t.TaskID}</Tip>
               </td>
               <td>
                 <Tip tip={assetSpec(t)}>{t.AssetName || "-"}</Tip>
               </td>
-              <td>{t.AssetNumber ?? "-"}</td>
+              <td className="num-center">{t.AssetNumber ?? "-"}</td>
               <td>{t.Building || "-"}</td>
               <td>{t.Block || "-"}</td>
-              <td>{t.Floor ?? "-"}</td>
+              <td className="num-center">{t.Floor ?? "-"}</td>
               <td>{t.Entrance || "-"}</td>
               <td>{t.Location || "-"}</td>
               <td className="max-w-[220px]">
@@ -628,9 +629,9 @@ export default function TaskTable({
                 </Tip>
               </td>
               <td>{t.Priorities || "-"}</td>
-              <td>{Number(t.Complited) === 1 ? "اتمام" : "جاری"}</td>
-              <td>{fmtFa(t.DueDateTime)}</td>
-              <td>{fmtFa(t.EndDateTime)}</td>
+              <td className="num-center">{Number(t.Complited) === 1 ? "اتمام" : "جاری"}</td>
+              <td className="num-center">{fmtFa(t.DueDateTime)}</td>
+              <td className="num-center">{fmtFa(t.EndDateTime)}</td>
               <td>
                 <button
                   className="btn-primary px-2 py-1 text-xs"

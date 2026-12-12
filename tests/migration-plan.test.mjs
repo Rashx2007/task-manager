@@ -1,7 +1,7 @@
 // Pure helpers of the schema-migration runner. No database calls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sha256Hex, splitSqlBatches, decideMigrationAction, buildMigrationNotice } from '../lib/migration-plan.mjs';
+import { sha256Hex, splitSqlBatches, decideMigrationAction, buildMigrationNotice, buildMigrationNoticeMarkdown, migrationNoticeFileName, normalizeProjectRoot, baselineMarkerFor } from '../lib/migration-plan.mjs';
 
 test('sha256Hex is stable and content-sensitive', () => {
   assert.equal(sha256Hex('abc'), sha256Hex('abc'));
@@ -26,7 +26,7 @@ test('migration notices are actionable step-by-step instructions, not bare messa
   const applied = buildMigrationNotice({ state: 'applied', applied: ['20261211_001_preventive_maintenance.sql'], backupPath: 'D:\\backups\\WorkDB_before_migrations_20261212_010101.bak' });
   assert.match(applied.text, /اقدامی لازم نیست/);
   assert.match(applied.text, /بازگرداندن کامل پایگاه داده فقط اگر خرابی قطعی/);
-  assert.match(applied.text, /docs\/migrations\.md/);
+  assert.match(applied.text, /docs\\migrations\.md/);
 
   const backupFailed = buildMigrationNotice({ state: 'backup-failed', reason: 'backup-failed', files: ['20270101_001_x.sql'] });
   assert.match(backupFailed.text, /Ctrl\+C/);
@@ -46,10 +46,31 @@ test('migration notices are actionable step-by-step instructions, not bare messa
     assert.match(failed.text, /dbo\.SchemaMigration_tbl/);
     assert.match(failed.text, /DELETE FROM dbo\.SchemaMigration_tbl WHERE FileName = N'20270101_001_x\.sql';/);
     assert.match(failed.text, /npm run dev/);
-    assert.match(failed.text, /docs\/migrations\.md/);
+    assert.match(failed.text, /docs\\migrations\.md/);
   }
   const stale = buildMigrationNotice({ state: 'failed', reason: 'running-stale', fileName: '20270101_001_x.sql' });
   assert.match(stale.text, /SELECT FileName, Status, BackupPath, Message, StartedAt FROM dbo\.SchemaMigration_tbl/);
+});
+test('notices carry absolute project paths and the Markdown export is complete', () => {
+  assert.equal(normalizeProjectRoot('F:/\\(Task)\\/task-manager/'), 'F:\\(Task)\\task-manager');
+  const result = { state: 'failed', reason: 'execution-failed', fileName: '20270101_001_x.sql', projectRoot: 'F:\\(Task)\\Projects\\task-manager', backupPath: 'F:\\(Task)\\Projects\\task-manager\\database\\backups\\WorkDB_before_migrations_20261212_010101.bak', message: 'علت نمونه' };
+  const notice = buildMigrationNotice(result);
+  assert.equal(notice.guidePath, 'F:\\(Task)\\Projects\\task-manager\\docs\\migrations.md');
+  assert.match(notice.text, /F:\\\(Task\)\\Projects\\task-manager\\database\\migrations/);
+  assert.match(notice.text, /F:\\\(Task\)\\Projects\\task-manager\\database\\backups/);
+  assert.match(notice.text, /F:\\\(Task\)\\Projects\\task-manager\\docs\\migrations\.md/);
+  const markdown = buildMigrationNoticeMarkdown(result);
+  assert.ok(markdown.startsWith('# '));
+  assert.match(markdown, /RESTORE DATABASE \[WorkDB\]/);
+  assert.match(markdown, /WITH REPLACE, RECOVERY/);
+  assert.match(markdown, /WorkDB_before_migrations_20261212_010101\.bak/);
+  assert.match(migrationNoticeFileName(result, new Date(2026, 11, 12, 1, 2, 3)), /^migration-guide_failed_20261212_010203\.md$/);
+});
+test('baseline markers cover only the pre-ledger migrations', () => {
+  assert.equal(baselineMarkerFor('20261025_001_task_groups.sql'), 'taskGroups');
+  assert.equal(baselineMarkerFor('20261030_001_task_status_history.sql'), 'statusHistory');
+  assert.equal(baselineMarkerFor('20261211_001_preventive_maintenance.sql'), 'preventiveMaintenance');
+  assert.equal(baselineMarkerFor('20270101_001_future.sql'), null);
 });
 test('decideMigrationAction covers skip, run, hash mismatch and stop states', () => {
   const sha = sha256Hex('migration body');

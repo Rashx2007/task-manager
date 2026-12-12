@@ -82,6 +82,15 @@ body {
   text-align: right;
 }
 
+/* ✅ ستون‌های عددی/کدی/زمانی در همهٔ جدول‌های برنامه همیشه وسط‌چین‌اند.
+   برای هر ستون تازه فقط className="num-center" را روی th و td همان ستون بگذارید. */
+.num-center {
+  text-align: center !important;
+}
+th.num-center {
+  text-align: center;
+}
+
 .task-table tbody tr:nth-child(odd) {
   background: #867B8A;
 }
@@ -669,8 +678,9 @@ body {
 }
 /* Shared segmented loader. Horizontal centering follows the visible clip region. */
 .app-loading { display:block; position:relative; width:100%; min-width:0; min-height:88px; box-sizing:border-box; direction:rtl; }
-.app-loading__graphic { display:block; position:absolute; left:var(--loading-center-x,50%); top:50%; width:52px; height:52px; transform:translate(-50%,-50%); pointer-events:none; }
-.app-loading__spinner { display:block; width:100%; height:100%; overflow:visible; transform-origin:50% 50%; animation:app-loading-spin 1.8s linear infinite; }
+.app-loading__graphic { display:block; position:absolute; left:var(--loading-center-x,50%); top:50%; width:64px; height:64px; transform:translate(-50%,-50%); pointer-events:none; }
+.app-loading__spinner { display:block; width:100%; height:100%; overflow:visible; transform-origin:50% 50%; animation:app-loading-spin 2.2s linear infinite; }
+.app-loading__word { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:#0f766e; pointer-events:none; }
 .app-loading--inline { display:inline-block; width:24px; height:24px; min-height:24px; vertical-align:middle; flex:0 0 24px; }
 .app-loading--inline .app-loading__graphic { width:20px; height:20px; }
 @keyframes app-loading-spin { to { transform:rotate(360deg); } }

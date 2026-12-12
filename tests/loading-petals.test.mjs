@@ -59,12 +59,13 @@ test('Missing ResizeObserver and absent root are safe', () => {
   const element = box(0, 600); element.style = { setProperty() {} };
   assert.doesNotThrow(() => trackLoadingCenter(element, v)());
 });
-test('Shared component removes skeleton, keeps screen-reader status and 12 translucent petals', async () => {
+test('Shared component removes skeleton, keeps screen-reader status and 8 chasing petals around a static word', async () => {
   const read = async (path) => (await fs.readFile(new URL(`../${path}`, import.meta.url), 'utf8')).replace(/\r\n?/g, '\n');
   const source = await read('components/LoadingIndicator.jsx'), css = await read('app/globals.css');
   assert.ok(!source.includes('app-loading__lines')); assert.ok(!css.includes('app-loading__lines'));
-  assert.equal((source.match(/\['#[a-f0-9]{6}',/g) || []).length, 12);
-  assert.ok(source.includes('fillOpacity={opacity}')); assert.ok(source.includes('index * 30'));
+  assert.equal((source.match(/\['#[a-f0-9]{6}',/g) || []).length, 8);
+  assert.ok(source.includes('fillOpacity={opacity}')); assert.ok(source.includes('index * 45'));
+  assert.ok(source.includes('app-loading__word')); assert.ok(source.includes('!inline'));
   for (const text of ['role="status"', 'aria-live="polite"', 'className="sr-only"', 'aria-label={label}']) assert.ok(source.includes(text));
   assert.ok(source.includes('if (!inline) return trackLoadingCenter'));
   assert.ok(css.includes('prefers-reduced-motion')); assert.ok(css.includes('animation:none'));

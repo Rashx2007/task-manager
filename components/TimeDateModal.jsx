@@ -6,6 +6,7 @@ import DatePicker, { DateObject } from 'react-multi-date-picker';
 import persian from 'react-date-object/calendars/persian';
 import persian_fa from 'react-date-object/locales/persian_fa';
 import TodayPlugin from './TodayPlugin';
+import { showConfirm } from '@/lib/toast';
 
 const PRIORITIES = ['0.آنی', '1.خیلی بالا', '2.بالا', '3.متوسط', '4.کم', '5.خیلی کم', 'زمان انجام ثابت'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -206,6 +207,8 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
   const [fixedLoading, setFixedLoading] = useState(true);
   const [fixedError, setFixedError] = useState('');
   const [fixedRows, setFixedRows] = useState([]);
+  const [holidaySet, setHolidaySet] = useState(() => new Set());
+  const [workHoursState, setWorkHoursState] = useState(null);
   const [groupInfo, setGroupInfo] = useState(null);
   const [groupReadFailed, setGroupReadFailed] = useState(false);
   const [groupLoading, setGroupLoading] = useState(true);
@@ -344,6 +347,14 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
       })
       .catch(() => { if (active) { setGroupReadFailed(true); setReadError('دریافت اطلاعات گروه ناموفق بود؛ برای جلوگیری از ذخیرهٔ نادرست، مودال را ببندید و دوباره باز کنید.'); } })
       .finally(() => { if (active) setGroupLoading(false); });
+    fetch('/api/maintenance?mode=holidays', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => { if (!active || !d?.success) return; setHolidaySet(new Set((d.data || []).filter((h) => h.IsActive).map((h) => String(h.HolidayDate).slice(0, 10)))); })
+      .catch(() => {});
+    fetch('/api/settings', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => { if (!active || !d?.success) return; setWorkHoursState(d.data || null); })
+      .catch(() => {});
     fetch('/api/load-data?type=fixed&limit=1000')
       .then((r) => r.json())
       .then((d) => { if (!active) return; if (!d.success) throw new Error(); setFixedRows(d.data || []); })
@@ -358,7 +369,37 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
 
-  const save = async () => {
+  const FIXED_HOLIDAY_PATTERNS = new Set(['01/01', '01/02', '01/03', '01/04', '01/12', '01/13', '03/14', '03/15', '11/22', '12/29', '12/30']);
+  const isBuiltInHoliday = (d) => {
+    try {
+      const parts = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', { month: '2-digit', day: '2-digit' }).formatToParts(new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())));
+      const get = (t) => parts.find((x) => x.type === t)?.value || '';
+      return FIXED_HOLIDAY_PATTERNS.has(`${get('month')}/${get('day')}`);
+    } catch { return false; }
+  };
+  const fixedProblems = () => {
+    if (!isFixed) return [];
+    const reasons = [];
+    const toMin = (v) => { const m = String(v || '').match(/^(\d{2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+    const points = [['شروع', startRef.current], ['پایان', new Date(endRef.current.getTime() - 60000)]];
+    for (const [label, pt] of points) {
+      if (!pt || isNaN(pt.getTime())) continue;
+      const wd = pt.getDay();
+      const key = `${pt.getFullYear()}-${pad(pt.getMonth() + 1)}-${pad(pt.getDate())}`;
+      if (wd === 4 || wd === 5) reasons.push(`${label} در روز غیرکاری (پنجشنبه/جمعه) است`);
+      else if (holidaySet.has(key) || isBuiltInHoliday(pt)) reasons.push(`${label} در روز تعطیل است`);
+      if (workHoursState) {
+        const t = pt.getHours() * 60 + pt.getMinutes();
+        const s = toMin(workHoursState.startWork), e = toMin(workHoursState.endWork), rs = toMin(workHoursState.restStart), re = toMin(workHoursState.restEnd);
+        if (s != null && t < s) reasons.push(`${label} پیش از شروع ساعت کاری است`);
+        else if (e != null && t >= e) reasons.push(`${label} پس از پایان ساعت کاری است`);
+        else if (rs != null && re != null && rs < re && t >= rs && t < re) reasons.push(`${label} در زمان استراحت است`);
+      }
+    }
+    return [...new Set(reasons)];
+  };
+
+  const save = async (acceptFixedHolidayTime = false) => {
     if (groupReadFailed) { alert('خواندن اطلاعات گروه ناموفق بود؛ مودال را ببندید و دوباره باز کنید.'); return; }
     if (!priority || priority === 'نامشخص') { alert('لطفاً الویت را انتخاب کنید!'); return; }
     const body = { taskId, priority };
@@ -367,6 +408,17 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
       const s = startRef.current;
       const e2 = endRef.current;
       if (!s || !e2 || e2 <= s) { alert('زمان برنامه‌ای پایان باید بعد از زمان برنامه‌ای آغاز باشد.'); return; }
+      if (!acceptFixedHolidayTime) {
+        const problems = fixedProblems();
+        if (problems.length) {
+          showConfirm(`هشدار: ${problems.join('؛ ')}. با همان زمان ثبت شود؟`, {
+            type: 'warn', confirmText: 'ثبت با همان زمان', cancelText: 'اصلاح زمان',
+            onConfirm: () => { save(true); },
+          });
+          return;
+        }
+      }
+      body.acceptFixedHolidayTime = acceptFixedHolidayTime;
       body.startLocal = toWall(s);
       body.endLocal = toWall(e2);
     } else {
@@ -388,6 +440,11 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
         alert('الویت و زمان با موفقیت ثبت شد.');
         if (onSaved) onSaved();
         onClose();
+      } else if (d.fixedTimeWarning) {
+        showConfirm(`هشدار: ${(d.problems || []).join('؛ ')}. با همان زمان ثبت شود؟`, {
+          type: 'warn', confirmText: 'ثبت با همان زمان', cancelText: 'اصلاح زمان',
+          onConfirm: () => { save(true); },
+        });
       } else if (d.overlap) {
         alert('این بازه با کارهای زمان ثابت زیر تداخل دارد:\n' + (d.conflicts || []).map((c) => `کد کار: ${c}`).join('\n'));
       } else {

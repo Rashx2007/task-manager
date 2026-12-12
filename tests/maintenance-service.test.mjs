@@ -8,13 +8,19 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const body = (extra = {}) => ({ title: 'وارسی ماهانه دیگ', equipmentName: 'دیگ بخار', description: 'بررسی شعله و فشار', responsible: 'اپراتور', intervalValue: 1, intervalUnit: 'month', anchorStartLocal: '2026-11-01 13:15:00', hours: 1, minutes: 30, ...extra });
 async function setup(opts = {}) {
-  let state = { plans: [], tasks: [], times: [], templates: [], items: [], assets: [], groups: [], groupMembers: [], serial: 0, taskSerial: 100, tplSerial: 0, groupSerial: 0, itemSerial: 0 };
+  let state = { plans: [], tasks: [], times: [], templates: [], items: [], assets: [], groups: [], groupMembers: [], holidays: [], serial: 0, taskSerial: 100, tplSerial: 0, groupSerial: 0, itemSerial: 0, holidaySerial: 0 };
   let commits = 0, rollbacks = 0;
   const calls = [];
   const tx = async (sql, params = []) => {
     calls.push({ sql, params });
     if (sql.includes('sp_getapplock')) return [{ LockResult: 0 }];
-    if (sql.includes('OBJECT_ID')) return opts.noSchema ? [{ planId: null, tplId: null, len: null }] : [{ planId: 1, tplId: 1, len: 1, planAssetId: 1, tplIntervalValue: 1, tplIntervalUnit: 1, tplDuration: 1 }];
+    if (sql.includes('OBJECT_ID')) return opts.noSchema ? [{ planId: null, tplId: null, len: null }] : [{ planId: 1, tplId: 1, len: 1, planAssetId: 1, tplIntervalValue: 1, tplIntervalUnit: 1, tplDuration: 1, holId: 1 }];
+    if (sql.includes('maintenance:holidays-load')) return state.holidays.filter(h => h.IsActive !== 0);
+    if (sql.includes('maintenance:holiday-duplicate')) return [{ c: state.holidays.filter(h => h.HolidayDate === params[0] && (params[1] == null || h.HolidayID !== params[1])).length }];
+    if (sql.includes('maintenance:holiday-insert')) { const r = { HolidayID: ++state.holidaySerial, HolidayDate: params[0], Title: params[1], Source: 'manual', IsActive: params[2] }; state.holidays.push(r); return [{ HolidayID: r.HolidayID }]; }
+    if (sql.includes('maintenance:holiday-load')) return state.holidays.filter(h => h.HolidayID === params[0]);
+    if (sql.includes('maintenance:holiday-update')) { const r = state.holidays.find(h => h.HolidayID === params[3]); if (!r) return []; r.HolidayDate = params[0]; r.Title = params[1]; r.IsActive = params[2]; return [{ HolidayID: r.HolidayID }]; }
+    if (sql.includes('maintenance:holiday-delete')) { const i = state.holidays.findIndex(h => h.HolidayID === params[0]); if (i < 0) return []; return [state.holidays.splice(i, 1)[0]]; }
     if (sql.includes('maintenance:template-duplicate')) return [{ c: state.templates.filter(t => t.EquipmentType === params[0] && Number(t.IntervalValue) === Number(params[1]) && t.IntervalUnit === params[2] && (params[3] == null || t.TemplateID !== params[3])).length }];
     if (sql.includes('maintenance:template-insert')) { const r = { TemplateID: ++state.tplSerial, EquipmentType: params[0], Title: params[1], Description: params[2], IntervalValue: params[3], IntervalUnit: params[4], DurationMinutes: params[5], IsActive: 1 }; state.templates.push(r); return [{ TemplateID: r.TemplateID }]; }
     if (sql.includes('maintenance:item-insert')) { state.items.push({ ItemID: ++state.itemSerial, TemplateID: params[0], Ordinal: params[1], ItemText: params[2], HoursText: params[3], Note: params[4] }); return []; }
@@ -52,7 +58,9 @@ async function setup(opts = {}) {
   };
   const query = async (sql, params = []) => {
     calls.push({ sql, params, kind: 'query' });
-    if (sql.includes('OBJECT_ID')) return opts.noSchema ? [{ planId: null, tplId: null, len: null }] : [{ planId: 1, tplId: 1, len: 1, planAssetId: 1, tplIntervalValue: 1, tplIntervalUnit: 1, tplDuration: 1 }];
+    if (sql.includes('OBJECT_ID')) return opts.noSchema ? [{ planId: null, tplId: null, len: null }] : [{ planId: 1, tplId: 1, len: 1, planAssetId: 1, tplIntervalValue: 1, tplIntervalUnit: 1, tplDuration: 1, holId: 1 }];
+    if (sql.includes('maintenance:holidays-load')) return state.holidays.filter(h => h.IsActive !== 0);
+    if (sql.includes('maintenance:holidays-list')) return [...state.holidays].sort((a, b) => String(a.HolidayDate).localeCompare(String(b.HolidayDate)));
     if (sql.includes('maintenance:task-template')) {
       const t = state.tasks.find(x => x.TaskID === params[0]); if (!t) return [];
       const p = state.plans.find(x => x.PlanID === t.MaintenancePlanID) || {};
@@ -248,6 +256,38 @@ test('plan update and delete affect the plan row only', async () => {
   assert.equal(rows.length, 0);
   assert.equal(h.state().tasks.length, 1); // generated occurrence stays
   await assert.rejects(h.api.deleteMaintenancePlan({ planId: 1 }), code('PLAN_NOT_FOUND'));
+});
+test('holiday CRUD: manual create/list/update/deactivate/delete and seeded delete blocked', async () => {
+  const h = await setup();
+  h.state().holidays.push({ HolidayID: 90, HolidayDate: '2026-03-21', Title: 'نوروز', Source: 'fixed-seed', IsActive: 1 });
+  const created = await h.api.createHoliday({ title: 'تعطیلی آزمایشی', holidayDate: '2026-11-09' });
+  assert.ok(created.holidayId >= 1);
+  await assert.rejects(h.api.createHoliday({ title: 'تکراری', holidayDate: '2026-11-09' }), code('HOLIDAY_EXISTS'));
+  let rows = await h.api.listHolidays();
+  assert.equal(rows.length, 2);
+  assert.equal(rows.find((r) => r.HolidayID === created.holidayId).Source, 'manual');
+  await h.api.updateHoliday({ holidayId: created.holidayId, title: 'عنوان اصلاح‌شده', holidayDate: '2026-11-10', isActive: false });
+  rows = await h.api.listHolidays();
+  const edited = rows.find((r) => r.HolidayID === created.holidayId);
+  assert.equal(edited.Title, 'عنوان اصلاح‌شده');
+  assert.equal(edited.HolidayDate, '2026-11-10');
+  assert.equal(edited.IsActive, false);
+  await assert.rejects(h.api.deleteHoliday({ holidayId: 90 }), code('HOLIDAY_SEEDED'));
+  const del = await h.api.deleteHoliday({ holidayId: created.holidayId });
+  assert.equal(del.deleted, true);
+  rows = await h.api.listHolidays();
+  assert.equal(rows.length, 1);
+});
+test('a DB-registered holiday makes the next occurrence pending confirmation', async () => {
+  const h = await setup();
+  await h.api.createHoliday({ title: 'تعطیلی آزمایشی', holidayDate: '2026-11-09' });
+  // 2026-11-08 is a Sunday; the next daily occurrence lands on Monday 2026-11-09.
+  await h.api.createMaintenancePlan(body({ title: 'وارسی روزانه', intervalValue: 1, intervalUnit: 'day', anchorStartLocal: '2026-11-08 07:00:00', hours: 0, minutes: 15 }));
+  const taskId = h.state().tasks[0].TaskID;
+  const r = await h.api.generateNextForTask(h.tx, taskId);
+  assert.equal(r.pendingHoliday, true);
+  assert.equal(r.dueLocal, '2026-11-09 07:00:00');
+  assert.equal(h.state().tasks.length, 1);
 });
 test('plan end date stops generation beyond it', async () => {
   const h = await setup();
