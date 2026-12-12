@@ -1,4 +1,4 @@
-/* Seed: monthly boiler checklist converted from «برنامه ماهیانه دیگ ها.xlsx».
+/* Initial data: monthly boiler checklist converted from «برنامه ماهیانه دیگ ها.xlsx».
    Run after 20261211_001_preventive_maintenance.sql in SSMS on WorkDB. Idempotent:
    if a template with this title already exists, nothing is inserted.
    The source sheet states «زمان مورد نیاز برای هر دستگاه: 20 دقیقه»; that value is

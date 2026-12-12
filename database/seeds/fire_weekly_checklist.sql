@@ -1,4 +1,4 @@
-/* Seed: weekly fire-systems inspection checklist, transcribed from the printed
+/* Initial data: weekly fire-systems inspection checklist, transcribed from the printed
    PDF forms «برنامه هفتگی بازدید و سرویس رایزر و فایرباکس و کپسول آتش‌نشانی» and
    «... و کولرهای گازی». The four items are identical in both PDFs.
    Run after 20261211_001_preventive_maintenance.sql in SSMS on WorkDB. Idempotent:

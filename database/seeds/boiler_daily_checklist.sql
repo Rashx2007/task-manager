@@ -1,4 +1,4 @@
-/* Seed: daily boiler checklist template extracted from the paper daily service sheet.
+/* Initial data: daily boiler checklist template extracted from the paper daily service sheet.
    Run after 20261211_001_preventive_maintenance.sql in SSMS on WorkDB. Idempotent:
    if a template with this title already exists, nothing is inserted. */
 SET XACT_ABORT ON;
