@@ -8,7 +8,8 @@ import TodayPlugin from './TodayPlugin';
 import { TimeInput } from './ClockTimeInput';
 import LoadingIndicator from "./LoadingIndicator";
 import { showToast, showConfirm } from '@/lib/toast';
-import { INTERVAL_UNIT_LABELS, intervalValueOptions, buildChecklistTitle, cadenceLabel, parseChecklistText, isJalaliHolidayMs } from '@/lib/maintenance-plan.mjs';
+import { INTERVAL_UNIT_LABELS, NO_SUBTYPE_LABEL, subtypeLabel, intervalValueOptions, buildChecklistTitle, cadenceLabel, isJalaliHolidayMs } from '@/lib/maintenance-plan.mjs';
+import { CHECKLIST_FIELDS, CHECKLIST_FIELD_LABELS, applyChecklistMapping, swapChecklistFields } from '@/lib/checklist-import.mjs';
 import { openChecklistPrint } from '@/lib/checklist-print';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -24,12 +25,22 @@ const parseWallToDate = (s) => {
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : new Date();
 };
 const toPicker = (d) => new DateObject({ date: d, calendar: persian, locale: persian_fa });
-const emptyItemRow = () => ({ text: '', paramName: '', paramValue: '', hoursText: '', note: '' });
+const ITEM_EDIT_FIELDS = [
+  ['section', 'بخش'], ['text', 'مورد وارسی'], ['paramName', 'پارامتر'], ['paramType', 'نوع مقدار'],
+  ['paramValue', 'مقدار / بازه'], ['unit', 'واحد'], ['hoursText', 'ساعت‌ها'], ['dayOfWeek', 'روز هفته'],
+  ['method', 'روش / معیار'], ['reference', 'مرجع'], ['note', 'توضیح'],
+];
+const emptyItemRow = () => ({ section: '', text: '', paramName: '', paramType: '', paramValue: '', unit: '', hoursText: '', dayOfWeek: '', method: '', reference: '', note: '' });
 const rowFromItem = (i) => {
   const hoursText = i.HoursText ?? i.hoursText ?? '';
   const paramName = i.ParameterName ?? i.paramName ?? (hoursText ? 'ساعت' : '');
   const paramValue = i.ParameterValue ?? i.paramValue ?? (paramName === 'ساعت' ? hoursText : '');
-  return { text: i.ItemText ?? i.text ?? '', paramName, paramValue, hoursText, note: i.Note ?? i.note ?? '' };
+  return {
+    section: i.Section ?? i.section ?? '', text: i.ItemText ?? i.text ?? '',
+    paramName, paramType: i.ParameterType ?? i.paramType ?? '', paramValue, unit: i.Unit ?? i.unit ?? '',
+    hoursText, dayOfWeek: i.DayOfWeek ?? i.dayOfWeek ?? '', method: i.Method ?? i.method ?? '',
+    reference: i.Reference ?? i.reference ?? '', note: i.Note ?? i.note ?? '',
+  };
 };
 
 export default function MaintenanceModal({ onCancel, onCreated, view: initialView = 'programs' }) {
@@ -40,6 +51,11 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   const [error, setError] = useState('');
   const [templates, setTemplates] = useState([]);
   const [assets, setAssets] = useState([]);
+  const [subtypes, setSubtypes] = useState([]);
+  const [subtypeType, setSubtypeType] = useState('');
+  const [subtypeTitle, setSubtypeTitle] = useState('');
+  const [importWizard, setImportWizard] = useState(null);
+  const [swapFields, setSwapFields] = useState({ a: 'hoursText', b: 'dayOfWeek' });
   const [persons, setPersons] = useState([]);
   const [workHours, setWorkHours] = useState(null);
   const [holidays, setHolidays] = useState([]);
@@ -86,6 +102,11 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
       if (pres.ok && pd?.success) setPersons(pd.data || []);
     } catch {}
     try {
+      const subres = await fetch('/api/equipment-subtypes', { cache: 'no-store' });
+      const subd = await subres.json().catch(() => null);
+      if (subres.ok && subd?.success) setSubtypes(subd.data || []);
+    } catch {}
+    try {
       const sres = await fetch('/api/settings', { cache: 'no-store' });
       const sd = await sres.json().catch(() => null);
       if (sres.ok && sd?.success) setWorkHours(sd.data || null);
@@ -102,9 +123,62 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
 
   const set = (k) => (e) => setForm((p) => ({ ...p, [k]: e.target.value }));
   const setTpl = (k) => (e) => setTplForm((p) => ({ ...p, [k]: e.target.value }));
+  const setTplItem = (i, key, value) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, [key]: value } : r)));
 
-  const equipmentTypes = useMemo(() => [...new Set(assets.map((a) => String(a.AssetName || '').trim()).filter(Boolean))], [assets]);
-  const equipmentSubtypes = useMemo(() => [...new Set(assets.map((a) => String(a.Subtype || '').trim()).filter(Boolean))], [assets]);
+  const equipmentTypes = useMemo(() => [...new Set([
+    ...assets.map((a) => String(a.AssetName || '').trim()).filter(Boolean),
+    ...subtypes.map((s) => String(s.EquipmentType || '').trim()).filter(Boolean),
+  ])].sort((a, b) => a.localeCompare(b, 'fa')), [assets, subtypes]);
+  const subtypesForType = useCallback((typeValue) => {
+    const type = String(typeValue || '').trim();
+    if (!type) return [];
+    const fromTable = subtypes.filter((s) => String(s.EquipmentType || '').trim() === type).map((s) => String(s.Title || '').trim());
+    const fromAssets = assets.filter((a) => String(a.AssetName || '').trim() === type).map((a) => String(a.Subtype || '').trim());
+    return [...new Set([...fromTable, ...fromAssets].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fa'));
+  }, [subtypes, assets]);
+  const tplTypeSubtypes = useMemo(() => subtypesForType(tplForm.equipmentType), [subtypesForType, tplForm.equipmentType]);
+  const subtypeDisplay = useCallback((typeValue, subtype) => {
+    const s = String(subtype || '').trim();
+    if (s) return s;
+    return subtypesForType(typeValue).length ? 'همه زیرانواع' : NO_SUBTYPE_LABEL;
+  }, [subtypesForType]);
+  const allSubtypeTitles = useMemo(() => [...new Set([
+    ...subtypes.map((s) => String(s.Title || '').trim()).filter(Boolean),
+    ...assets.map((a) => String(a.Subtype || '').trim()).filter(Boolean),
+  ])].sort((a, b) => a.localeCompare(b, 'fa')), [subtypes, assets]);
+  const addSubtype = async () => {
+    const type = subtypeType.trim() || tplForm.equipmentType.trim();
+    const title = subtypeTitle.trim();
+    if (!type) { setError('نوع دستگاه اصلی را برای ثبت زیرنوع انتخاب کنید.'); return; }
+    if (!title) { setError('عنوان زیرنوع را وارد کنید.'); return; }
+    setBusy(true); setError('');
+    try {
+      const res = await fetch('/api/equipment-subtypes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', equipmentType: type, title }) });
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d?.success) throw new Error(d?.error || 'ثبت زیرنوع انجام نشد.');
+      setSubtypeTitle('');
+      showToast('زیرنوع دستگاه ثبت شد.', 'success');
+      const subres = await fetch('/api/equipment-subtypes', { cache: 'no-store' });
+      const subd = await subres.json().catch(() => null);
+      if (subres.ok && subd?.success) setSubtypes(subd.data || []);
+    } catch (e) { setError(e.message); showToast(e.message, 'error'); } finally { setBusy(false); }
+  };
+  const removeSubtype = (s) => {
+    showConfirm(`زیرنوع «${s.Title}» از نوع «${s.EquipmentType}» حذف شود؟`, {
+      type: 'warn', confirmText: 'حذف', cancelText: 'انصراف',
+      onConfirm: async () => {
+        setBusy(true);
+        try {
+          const res = await fetch('/api/equipment-subtypes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', subtypeId: s.SubtypeID }) });
+          const d = await res.json().catch(() => null);
+          if (!res.ok || !d?.success) throw new Error(d?.error || 'حذف زیرنوع انجام نشد.');
+          const subres = await fetch('/api/equipment-subtypes', { cache: 'no-store' });
+          const subd = await subres.json().catch(() => null);
+          if (subres.ok && subd?.success) setSubtypes(subd.data || []);
+        } catch (e) { setError(e.message); showToast(e.message, 'error'); } finally { setBusy(false); }
+      },
+    });
+  };
   const selectedTemplate = templates.find((t) => String(t.TemplateID) === String(form.templateId)) || null;
   const assetOptions = useMemo(
     () => (selectedTemplate
@@ -123,13 +197,23 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   };
 
   const saveTemplateConfirmed = async () => {
-    const items = tplItems.map((r) => ({
-      text: String(r.text || '').trim(),
-      paramName: String(r.paramName || '').trim() || null,
-      paramValue: String(r.paramValue || '').trim() || null,
-      hoursText: String(r.paramName || '').trim() === 'ساعت' ? (String(r.paramValue || '').trim() || null) : (String(r.hoursText || '').trim() || null),
-      note: String(r.note || '') || null,
-    })).filter((r) => r.text);
+    const items = tplItems.map((r) => {
+      const paramName = String(r.paramName || '').trim() || null;
+      const hoursFromParam = paramName === 'ساعت' ? (String(r.paramValue || '').trim() || null) : null;
+      return {
+        text: String(r.text || '').trim(),
+        section: String(r.section || '').trim() || null,
+        paramName,
+        paramType: String(r.paramType || '').trim() || null,
+        paramValue: String(r.paramValue || '').trim() || null,
+        unit: String(r.unit || '').trim() || null,
+        hoursText: String(r.hoursText || '').trim() || hoursFromParam,
+        dayOfWeek: String(r.dayOfWeek || '').trim() || null,
+        method: String(r.method || '').trim() || null,
+        reference: String(r.reference || '').trim() || null,
+        note: String(r.note || '') || null,
+      };
+    }).filter((r) => r.text);
     if (!tplForm.equipmentType.trim()) { setError('نوع دستگاه را وارد کنید.'); return; }
     if (!items.length) { setError('دست‌کم یک مورد برای چک‌لیست بنویسید.'); return; }
     const durationMinutes = Number(tplForm.hours || 0) * 60 + Number(tplForm.minutes || 0);
@@ -167,13 +251,40 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
     const file = ev.target.files?.[0];
     ev.target.value = '';
     if (!file) return;
+    setBusy(true); setError('');
     try {
-      const text = await file.text();
-      const parsed = parseChecklistText(text);
-      if (!parsed.length) { setError('از فایل هیچ ردیفی از موارد چک‌لیست خوانده نشد.'); return; }
-      setTplItems(parsed.map((i) => rowFromItem({ ...i, ItemText: i.text, HoursText: i.hoursText, ParameterName: i.paramName, ParameterValue: i.paramValue, Note: i.note })));
-      showToast(`${parsed.length} سطر از فایل خوانده شد؛ سطرها را بازبینی و سپس چک‌لیست را ذخیره کنید.`, 'success');
-    } catch { setError('خواندن فایل چک‌لیست انجام نشد.'); }
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/maintenance/import-file', { method: 'POST', body: fd });
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d?.success) throw new Error(d?.error || 'خواندن فایل چک‌لیست انجام نشد.');
+      const drafts = (d.checklists || []).map((c) => ({ ...c, mapping: { ...(c.mapping || {}) } }));
+      if (!drafts.length) throw new Error('در فایل هیچ جدول چک‌لیستی پیدا نشد.');
+      setImportWizard({ fileName: d.fileName || file.name, drafts, active: 0 });
+      showToast(`${drafts.length} چک‌لیست در فایل پیدا شد؛ نگاشت ستون‌ها را بررسی و سپس اعمال کنید.`, 'success');
+    } catch (e) { setError(e.message); showToast(e.message, 'error'); } finally { setBusy(false); }
+  };
+  const updateImportMapping = (col, field) => {
+    setImportWizard((w) => {
+      if (!w) return w;
+      const drafts = w.drafts.map((dr, i) => (i === w.active ? { ...dr, mapping: { ...dr.mapping, [col]: field } } : dr));
+      return { ...w, drafts };
+    });
+  };
+  const applyImportDraft = () => {
+    if (!importWizard) return;
+    const draft = importWizard.drafts[importWizard.active];
+    if (!draft) return;
+    const mapped = applyChecklistMapping(draft.headers || [], draft.rows || [], draft.mapping || {});
+    if (!mapped.length) { setError('با این نگاشت هیچ موردی ساخته نشد؛ ستون «مورد وارسی» و نگاشت ستون‌ها را بررسی کنید.'); return; }
+    setTplItems(mapped.map((it) => rowFromItem(it)));
+    setError('');
+    showToast(`${mapped.length} مورد از «${draft.name}» در جدول چک‌لیست قرار گرفت؛ آن را بازبینی و ذخیره کنید.`, 'success');
+  };
+  const swapTemplateColumns = () => {
+    if (swapFields.a === swapFields.b) { setError('برای جابجایی، دو ستون متفاوت انتخاب کنید.'); return; }
+    setTplItems((p) => swapChecklistFields(p, swapFields.a, swapFields.b));
+    showToast(`ستون‌های «${CHECKLIST_FIELD_LABELS[swapFields.a]}» و «${CHECKLIST_FIELD_LABELS[swapFields.b]}» جابه‌جا شد.`, 'success');
   };
 
   const editTemplate = (tpl) => {
@@ -274,7 +385,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   const planBody = (extra = {}) => ({
     title: form.title.trim(),
     equipmentName: selectedAsset ? `${selectedAsset.AssetName}${selectedAsset.AssetNumber != null && selectedAsset.AssetNumber !== '' ? ` (${selectedAsset.AssetNumber})` : ''}` : (selectedTemplate ? selectedTemplate.EquipmentType : undefined),
-    equipmentSubtype: selectedTemplate ? (selectedTemplate.EquipmentSubtype || '') : (form.equipmentSubtype.trim() || undefined),
+    equipmentSubtype: selectedTemplate ? (selectedTemplate.EquipmentSubtype || form.equipmentSubtype.trim() || '') : (form.equipmentSubtype.trim() || undefined),
     description: form.description || undefined, responsible: form.responsible.trim() || undefined,
     templateId: form.templateId ? Number(form.templateId) : undefined,
     assetId: form.assetId ? Number(form.assetId) : undefined,
@@ -304,6 +415,46 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
       }
       onCreated(d.data);
     } catch (e) { setError(e.message); showToast(e.message, 'error'); } finally { setBusy(false); }
+  };
+
+  const createAuto = async (acceptFixedConflict) => {
+    if (!form.templateId) { setError('برای ساخت خودکار برنامه، ابتدا چک‌لیست را انتخاب کنید.'); return; }
+    setBusy(true); setError('');
+    try {
+      const res = await fetch('/api/maintenance', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'create-auto', ...planBody({ acceptFixedConflict: !!acceptFixedConflict }) }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d?.success) {
+        if (d?.code === 'FIXED_CONFLICT' && !acceptFixedConflict) {
+          showConfirm(`${d.error || 'این زمان با کار زمان‌ثابت دیگری تداخل دارد.'} با همان زمان ثبت شود؟`, {
+            type: 'warn', confirmText: 'ثبت با همان زمان', cancelText: 'انصراف',
+            onConfirm: () => { createAuto(true); },
+          });
+          return;
+        }
+        throw new Error(d?.error || 'ساخت خودکار برنامه‌های نگهداشت انجام نشد.');
+      }
+      const data = d.data || {};
+      showToast(`${data.count || 0} برنامه ساخته شد و ${data.taskCount || 0} کار به فهرست کارها اضافه شد.`, 'success', 8000);
+      onCreated(data);
+    } catch (e) { setError(e.message); showToast(e.message, 'error'); } finally { setBusy(false); }
+  };
+
+  const createAutoWithWarnings = () => {
+    if (!form.templateId) { setError('برای ساخت خودکار برنامه، ابتدا چک‌لیست را انتخاب کنید.'); return; }
+    const dur = Number(form.hours || 0) * 60 + Number(form.minutes || 0);
+    if (!Number.isSafeInteger(dur) || dur < 1) { setError('مدت انجام کار را مشخص کنید؛ برای ساخت خودکار برنامه‌ها این اطلاعات لازم است.'); return; }
+    const reasons = anchorWarnings(anchorDate);
+    if (reasons.length) {
+      showConfirm(`زمان شروع انتخاب‌شده ${reasons.join(' و ')} است. برنامه‌ها با همین زمان ساخته شوند؟`, {
+        type: 'warn', confirmText: 'ساخت برنامه‌ها', cancelText: 'انصراف',
+        onConfirm: () => createAuto(false),
+      });
+      return;
+    }
+    createAuto(false);
   };
 
   const createWithWarnings = () => {
@@ -467,12 +618,24 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                 </datalist>
               </div>
               <div>
-                <label className="block text-xs font-bold mb-1">زیرنوع دستگاه (اختیاری)</label>
-                <input className={inpH} value={tplForm.equipmentSubtype} maxLength={100} list="pm-equipment-subtypes" onChange={setTpl('equipmentSubtype')} placeholder="خالی = همهٔ زیرنوع‌ها؛ مثلاً دوگانه‌سوز" />
-                <datalist id="pm-equipment-subtypes">
-                  {equipmentSubtypes.map((n) => <option key={n} value={n} />)}
-                </datalist>
-                <p className="text-[11px] text-gray-600 mt-1">اگر نوع دستگاه چند زیرنوع دارد، برای هر زیرنوع چک‌لیست جدا بسازید.</p>
+                <label className="block text-xs font-bold mb-1">زیرنوع دستگاه</label>
+                {!tplForm.equipmentType.trim() ? (
+                  <input className={`${inpH} bg-gray-100`} value="" placeholder="ابتدا نوع دستگاه را انتخاب کنید" readOnly disabled />
+                ) : tplTypeSubtypes.length === 0 ? (
+                  <input className={`${inpH} bg-gray-100`} value={NO_SUBTYPE_LABEL} readOnly disabled />
+                ) : (
+                  <select className={inpH} value={tplForm.equipmentSubtype} onChange={setTpl('equipmentSubtype')}>
+                    <option value="">همه زیرانواع</option>
+                    {tplTypeSubtypes.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                )}
+                <p className="text-[11px] text-gray-600 mt-1">
+                  {!tplForm.equipmentType.trim()
+                    ? 'نوع دستگاه را از فهرست انتخاب کنید؛ زیرنوع‌های ثبت‌شدهٔ همان نوع نمایش داده می‌شوند.'
+                    : tplTypeSubtypes.length === 0
+                      ? 'این نوع دستگاه زیرنوع ثبت‌شده ندارد؛ برای افزودن، از بخش «ثبت زیرنوع دستگاه» پایین استفاده کنید.'
+                      : 'برای چک‌لیست مشترک همهٔ زیرنوع‌ها «همه زیرانواع» را انتخاب کنید؛ برای چک‌لیست اختصاصی، یک زیرنوع را انتخاب کنید.'}
+                </p>
               </div>
               <div>
                 <label className="block text-xs font-bold mb-1">عنوان چک‌لیست (خودکار)</label>
@@ -490,18 +653,85 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
               <div className="sm:col-span-2"><label className="block text-xs font-bold mb-1">توضیح کلی (اختیاری)</label><input className={inp} value={tplForm.description} onChange={setTpl('description')} /></div>
             </div>
 
-            <div className="font-bold text-sm mt-4 mb-1">موارد چک‌لیست</div>
+            <div className="mt-3 border rounded p-2 bg-gray-50">
+              <div className="text-xs font-bold mb-1">ثبت زیرنوع دستگاه (مرتبط با نوع دستگاه اصلی)</div>
+              <div className="flex flex-wrap gap-2 items-end">
+                <div className="min-w-[12rem]">
+                  <label className="block text-[11px] font-bold mb-1">نوع دستگاه اصلی</label>
+                  <select className={inpH} value={subtypeType || tplForm.equipmentType} onChange={(e) => setSubtypeType(e.target.value)}>
+                    <option value="">انتخاب کنید</option>
+                    {equipmentTypes.map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </div>
+                <div className="min-w-[10rem] flex-1">
+                  <label className="block text-[11px] font-bold mb-1">عنوان زیرنوع</label>
+                  <input className={inpH} value={subtypeTitle} maxLength={100} placeholder="مثلاً دوگانه‌سوز" onChange={(e) => setSubtypeTitle(e.target.value)} />
+                </div>
+                <button type="button" className="btn-primary px-3 py-1 text-xs h-10" disabled={busy} onClick={addSubtype}>افزودن زیرنوع</button>
+              </div>
+              {(() => {
+                const currentType = subtypeType || tplForm.equipmentType;
+                const list = subtypes.filter((s) => !currentType || String(s.EquipmentType || '').trim() === String(currentType).trim());
+                if (!list.length) return <p className="text-[11px] text-gray-600 mt-2">برای این نوع هنوز زیرنوعی ثبت نشده است؛ در فرم‌ها «بدون زیرنوع» نمایش داده می‌شود.</p>;
+                return (
+                  <div className="flex flex-wrap gap-1 mt-2">
+                    {list.map((s) => (
+                      <span key={s.SubtypeID} className="text-[11px] border rounded px-2 py-0.5 bg-white flex items-center gap-1">
+                        {s.Title} <span className="text-gray-500">({s.EquipmentType})</span>
+                        <button type="button" className="text-red-700" disabled={busy} onClick={() => removeSubtype(s)} title="حذف زیرنوع">✕</button>
+                      </span>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="flex items-center justify-between mt-4 mb-1 flex-wrap gap-2">
+              <div className="font-bold text-sm">موارد چک‌لیست</div>
+              <div className="flex items-center gap-1 text-[11px] flex-wrap">
+                <span className="font-bold">جابجایی ستون‌ها:</span>
+                <select className="search-input h-8" value={swapFields.a} onChange={(e) => setSwapFields((s) => ({ ...s, a: e.target.value }))}>
+                  {ITEM_EDIT_FIELDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+                <span>↔</span>
+                <select className="search-input h-8" value={swapFields.b} onChange={(e) => setSwapFields((s) => ({ ...s, b: e.target.value }))}>
+                  {ITEM_EDIT_FIELDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+                <button type="button" className="btn-primary px-2 py-0.5 text-xs" disabled={busy} onClick={swapTemplateColumns}>جابجایی برای همهٔ ردیف‌ها</button>
+              </div>
+            </div>
             <div className="overflow-x-auto">
-              <table className="task-table w-full min-w-[720px]">
-                <thead><tr><th style={{ width: '7%' }} className="num-center">ردیف</th><th>مورد وارسی</th><th style={{ width: '16%' }}>پارامتر</th><th style={{ width: '18%' }} className="num-center">مقدار</th><th style={{ width: '24%' }}>توضیح</th><th style={{ width: '8%' }}></th></tr></thead>
+              <table className="task-table w-full min-w-[1450px]">
+                <thead><tr>
+                  <th style={{ width: 48 }} className="num-center">ردیف</th>
+                  <th style={{ width: 110 }}>بخش / گروه</th>
+                  <th style={{ width: 220 }}>مورد وارسی *</th>
+                  <th style={{ width: 100 }}>پارامتر</th>
+                  <th style={{ width: 95 }}>نوع مقدار</th>
+                  <th style={{ width: 130 }}>مقدار / بازه</th>
+                  <th style={{ width: 70 }}>واحد</th>
+                  <th style={{ width: 105 }}>ساعت‌ها</th>
+                  <th style={{ width: 95 }}>روز هفته</th>
+                  <th style={{ width: 150 }}>روش / معیار</th>
+                  <th style={{ width: 100 }}>مرجع</th>
+                  <th style={{ width: 180 }}>توضیح</th>
+                  <th style={{ width: 50 }}></th>
+                </tr></thead>
                 <tbody>
                   {tplItems.map((row, i) => (
                     <tr key={i}>
                       <td className="num-center">{i + 1}</td>
-                      <td><input className={inp} value={row.text} placeholder="متن مورد وارسی" onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, text: e.target.value } : r)))} /></td>
-                      <td><input className={inp} value={row.paramName} placeholder="ساعت، فشار، آمپر…" onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, paramName: e.target.value } : r)))} /></td>
-                      <td className="num-center"><input className={`${inp} text-center`} value={row.paramValue} placeholder="۷، ۱۵، ۲۳" onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, paramValue: e.target.value } : r)))} /></td>
-                      <td><input className={inp} value={row.note} onChange={(e) => setTplItems((p) => p.map((r, j) => (j === i ? { ...r, note: e.target.value } : r)))} /></td>
+                      <td><input className={inp} value={row.section} placeholder="مثلاً بدنه" onChange={(e) => setTplItem(i, 'section', e.target.value)} /></td>
+                      <td><input className={inp} value={row.text} placeholder="متن مورد وارسی" onChange={(e) => setTplItem(i, 'text', e.target.value)} /></td>
+                      <td><input className={inp} value={row.paramName} placeholder="ساعت، فشار…" onChange={(e) => setTplItem(i, 'paramName', e.target.value)} /></td>
+                      <td><input className={inp} value={row.paramType} placeholder="عدد، متن…" onChange={(e) => setTplItem(i, 'paramType', e.target.value)} /></td>
+                      <td><input className={inp} value={row.paramValue} placeholder="۰٫۵ تا ۱" onChange={(e) => setTplItem(i, 'paramValue', e.target.value)} /></td>
+                      <td><input className={inp} value={row.unit} placeholder="بار، درجه…" onChange={(e) => setTplItem(i, 'unit', e.target.value)} /></td>
+                      <td><input className={inp} value={row.hoursText} placeholder="۷، ۱۵، ۲۳" onChange={(e) => setTplItem(i, 'hoursText', e.target.value)} /></td>
+                      <td><input className={inp} value={row.dayOfWeek} placeholder="شنبه…" onChange={(e) => setTplItem(i, 'dayOfWeek', e.target.value)} /></td>
+                      <td><input className={inp} value={row.method} placeholder="روش بازرسی" onChange={(e) => setTplItem(i, 'method', e.target.value)} /></td>
+                      <td><input className={inp} value={row.reference} placeholder="مرجع" onChange={(e) => setTplItem(i, 'reference', e.target.value)} /></td>
+                      <td><input className={inp} value={row.note} onChange={(e) => setTplItem(i, 'note', e.target.value)} /></td>
                       <td><button type="button" className="btn-danger px-2 py-0 text-xs" disabled={busy} onClick={() => setTplItems((p) => (p.length <= 1 ? p : p.filter((_, j) => j !== i)))}>حذف</button></td>
                     </tr>
                   ))}
@@ -512,19 +742,75 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
               <button type="button" className="btn-primary px-3 py-1 text-xs" disabled={busy} onClick={() => setTplItems((p) => [...p, emptyItemRow()])}>افزودن سطر</button>
               <div className="flex gap-2 flex-wrap">
                 <label className="btn-primary px-3 py-1 text-xs cursor-pointer">
-                  بارگذاری فایل چک‌لیست (CSV یا متنی) در جدول بالا
-                  <input type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" className="hidden" disabled={busy} onChange={importFile} />
+                  بارگذاری فایل چک‌لیست (Excel، Word، PDF، CSV یا متنی)
+                  <input type="file" accept=".xlsx,.xlsm,.docx,.pdf,.csv,.txt,.tsv,application/pdf,text/csv,text/plain" className="hidden" disabled={busy} onChange={importFile} />
                 </label>
                 <button type="button" className="btn-primary px-3 py-1 text-xs" disabled={busy} onClick={saveTemplate}>{editingTemplateId ? 'ذخیرهٔ تغییرات چک‌لیست' : 'ثبت چک‌لیست'}</button>
                 {editingTemplateId && <button type="button" className="btn-danger px-3 py-1 text-xs" disabled={busy} onClick={resetTplForm}>لغو ویرایش</button>}
               </div>
             </div>
 
+            {importWizard && (() => {
+              const draft = importWizard.drafts[importWizard.active];
+              if (!draft) return null;
+              const mapping = draft.mapping || {};
+              const mappedCount = applyChecklistMapping(draft.headers || [], draft.rows || [], mapping).length;
+              const opts = draft.headers?.length || 0;
+              return (
+                <div className="mt-3 border-2 border-indigo-400 rounded p-2 bg-indigo-50">
+                  <div className="flex items-center justify-between flex-wrap gap-2 mb-1">
+                    <div className="text-xs font-bold">تبدیل فایل «{importWizard.fileName}» — {importWizard.drafts.length} چک‌لیست پیدا شد</div>
+                    <button type="button" className="btn-danger px-2 py-0 text-xs" onClick={() => setImportWizard(null)}>بستن راهنمای تبدیل</button>
+                  </div>
+                  <div className="flex gap-1 flex-wrap mb-2">
+                    {importWizard.drafts.map((dr, idx) => (
+                      <button key={idx} type="button" className={`px-2 py-0.5 text-[11px] rounded border ${idx === importWizard.active ? 'bg-indigo-600 text-white' : 'bg-white'}`} onClick={() => setImportWizard((w) => ({ ...w, active: idx }))}>
+                        چک‌لیست {idx + 1}: {dr.name} ({dr.rows?.length || 0} ردیف)
+                      </button>
+                    ))}
+                  </div>
+                  {draft.titleRows?.length > 0 && <p className="text-[11px] text-gray-700 mb-1">عنوان‌های بالای جدول: {draft.titleRows.join(' / ')}</p>}
+                  {draft.issues?.length > 0 && (
+                    <ul className="text-[11px] text-amber-900 bg-amber-100 border border-amber-300 rounded p-1.5 mb-2 list-disc pr-4">
+                      {draft.issues.map((it, ii) => <li key={ii}>{it.message}</li>)}
+                    </ul>
+                  )}
+                  <div className="text-[11px] font-bold mb-1">نگاشت ستون‌های فایل به ستون‌های چک‌لیست (برای همهٔ ردیف‌های این چک‌لیست اعمال می‌شود):</div>
+                  <div className="overflow-x-auto">
+                    <table className="task-table w-full min-w-[620px] bg-white">
+                      <thead><tr><th>ستون فایل (سرستون)</th><th>نمونهٔ مقدار</th><th>نوع داده</th><th>ستون چک‌لیست</th></tr></thead>
+                      <tbody>
+                        {Array.from({ length: opts }, (_, c) => {
+                          const sample = (draft.rows || []).map((r) => String(r?.[c] ?? '').trim()).find(Boolean) || '';
+                          return (
+                            <tr key={c}>
+                              <td>{draft.headers?.[c] || `ستون ${c + 1}`}</td>
+                              <td style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={sample}>{sample || '—'}</td>
+                              <td>{draft.columnTypes?.[c] || '—'}</td>
+                              <td>
+                                <select className="search-input h-8 w-full" value={mapping[c] || 'ignore'} onChange={(e) => updateImportMapping(c, e.target.value)}>
+                                  {CHECKLIST_FIELDS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+                                </select>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="flex gap-2 justify-between items-center mt-2 flex-wrap">
+                    <div className="text-[11px]">با این نگاشت {mappedCount} مورد ساخته می‌شود.</div>
+                    <button type="button" className="btn-primary px-3 py-1 text-xs" disabled={busy} onClick={applyImportDraft}>اعمال این نگاشت روی همهٔ ردیف‌ها</button>
+                  </div>
+                </div>
+              );
+            })()}
+
             {templates.length > 0 && (
               <div className="mt-3 flex flex-col gap-1">
                 {templates.map((tpl) => (
                   <div key={tpl.TemplateID} className="flex items-center gap-2 text-sm border rounded px-2 py-1 flex-wrap">
-                    <span className="flex-1">{tpl.TemplateID} - {tpl.Title} ({tpl.EquipmentType}{tpl.EquipmentSubtype ? ` / ${tpl.EquipmentSubtype}` : ''}) — {cadenceLabel(tpl.IntervalValue ?? tpl.intervalValue, tpl.IntervalUnit || tpl.intervalUnit)} — مدت {fmtDuration(tpl.DurationMinutes ?? tpl.durationMinutes)} — {(tpl.items || []).length} مورد</span>
+                    <span className="flex-1">{tpl.TemplateID} - {tpl.Title} ({tpl.EquipmentType} / {subtypeDisplay(tpl.EquipmentType, tpl.EquipmentSubtype)}) — {cadenceLabel(tpl.IntervalValue ?? tpl.intervalValue, tpl.IntervalUnit || tpl.intervalUnit)} — مدت {fmtDuration(tpl.DurationMinutes ?? tpl.durationMinutes)} — {(tpl.items || []).length} مورد</span>
                     <button type="button" className="btn-primary px-2 py-0 text-xs" disabled={busy} onClick={() => openChecklistPrint(tpl)}>چاپ A4</button>
                     <button type="button" className="btn-primary px-2 py-0 text-xs" disabled={busy} onClick={() => editTemplate(tpl)}>ویرایش</button>
                     <button type="button" className="btn-danger px-2 py-0 text-xs" disabled={busy} onClick={() => removeTemplate(tpl)}>حذف</button>
@@ -543,17 +829,26 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                 <div className="sm:col-span-2"><label className="block text-xs font-bold mb-1">چک‌لیست</label>
                   <select className={inpH} value={form.templateId} onChange={onTemplateChange}>
                     <option value="">بدون چک‌لیست</option>
-                    {templates.map((t) => <option key={t.TemplateID} value={t.TemplateID}>{t.TemplateID} - {t.Title} ({t.EquipmentType}{t.EquipmentSubtype ? ` / ${t.EquipmentSubtype}` : ''})</option>)}
+                    {templates.map((t) => <option key={t.TemplateID} value={t.TemplateID}>{t.TemplateID} - {t.Title} ({t.EquipmentType} / {subtypeDisplay(t.EquipmentType, t.EquipmentSubtype)})</option>)}
                   </select>
                 </div>
                 <div className="sm:col-span-2"><label className="block text-xs font-bold mb-1">عنوان وارسی *</label><input className={inpH} value={form.title} maxLength={200} onChange={set('title')} /></div>
                 <div><label className="block text-xs font-bold mb-1">زیرنوع دستگاه</label>
-                  <input className={`${inpH} ${selectedTemplate ? 'bg-gray-100' : ''}`} value={selectedTemplate ? (selectedTemplate.EquipmentSubtype || '') : form.equipmentSubtype} maxLength={100} list="pm-equipment-subtypes" disabled={!!selectedTemplate} placeholder={selectedTemplate ? 'همهٔ زیرنوع‌ها (از چک‌لیست)' : 'اختیاری؛ مثلاً دوگانه‌سوز'} onChange={set('equipmentSubtype')} />
+                  {selectedTemplate ? (
+                    <input className={`${inpH} bg-gray-100`} value={subtypeDisplay(selectedTemplate.EquipmentType, selectedTemplate.EquipmentSubtype || form.equipmentSubtype)} readOnly disabled />
+                  ) : (
+                    <>
+                      <input className={inpH} value={form.equipmentSubtype} maxLength={100} list="pm-equipment-subtypes" placeholder={NO_SUBTYPE_LABEL} onChange={set('equipmentSubtype')} />
+                      <datalist id="pm-equipment-subtypes">
+                        {allSubtypeTitles.map((n) => <option key={n} value={n} />)}
+                      </datalist>
+                    </>
+                  )}
                   {selectedTemplate && <p className="text-[11px] text-gray-600 mt-1">از چک‌لیست گرفته شده است؛ رخدادها به تفکیک زیرنوع گروه‌بندی می‌شوند.</p>}
                 </div>
                 <div><label className="block text-xs font-bold mb-1">تجهیز</label>
                   <select className={inpH} value={form.assetId} onChange={set('assetId')}>
-                    <option value="">{selectedTemplate ? (selectedTemplate.EquipmentSubtype ? 'همهٔ دستگاه‌های این زیرنوع' : 'همهٔ دستگاه‌های این نوع (گروه جدا برای هر زیرنوع)') : 'بدون محدودیت تجهیز'}</option>
+                    <option value="">{selectedTemplate ? (selectedTemplate.EquipmentSubtype || form.equipmentSubtype ? 'همهٔ دستگاه‌های این زیرنوع' : (subtypesForType(selectedTemplate.EquipmentType).length ? 'همه زیرانواع (همهٔ دستگاه‌های این نوع؛ گروه‌بندی خودکار بر اساس زیرنوع)' : 'همهٔ دستگاه‌های این نوع (بدون زیرنوع)')) : 'بدون محدودیت تجهیز'}</option>
                     {assetOptions.map((a) => <option key={a.AssetID} value={a.AssetID}>{a.AssetName}{a.Subtype ? ` / ${a.Subtype}` : ''}{a.AssetNumber != null && a.AssetNumber !== '' ? ` (${a.AssetNumber})` : ''}</option>)}
                   </select>
                 </div>
@@ -635,8 +930,9 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                   </div>
                 )}
               </div>
-              <div className="flex gap-2 justify-end mt-3">
+              <div className="flex gap-2 justify-end mt-3 flex-wrap">
                 {editingPlanId && <button type="button" className="btn-danger" disabled={busy} onClick={resetPlanForm}>لغو ویرایش</button>}
+                {!editingPlanId && selectedTemplate && <button type="button" className="btn-primary" disabled={busy} onClick={createAutoWithWarnings}>ساخت خودکار برنامه برای همهٔ زیرنوع‌ها</button>}
                 <button type="button" className="btn-primary" disabled={busy} onClick={editingPlanId ? savePlanEdit : createWithWarnings}>{editingPlanId ? 'ذخیرهٔ تغییرات برنامه' : 'ثبت برنامه و ساخت اولین رخداد'}</button>
               </div>
             </div>
@@ -653,7 +949,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                       const tpl = templates.find((t) => String(t.TemplateID) === String(p.TemplateID));
                       return (
                         <tr key={p.PlanID}>
-                          <td>{p.Title}</td><td>{p.EquipmentName || '-'}{p.EquipmentSubtype ? ` / ${p.EquipmentSubtype}` : ''}</td><td>{tpl ? tpl.Title : 'بدون چک‌لیست'}</td>
+                          <td>{p.Title}</td><td>{p.EquipmentName || '-'} / {p.EquipmentName ? subtypeDisplay(p.EquipmentName, p.EquipmentSubtype) : '-'}</td><td>{tpl ? tpl.Title : 'بدون چک‌لیست'}</td>
                           <td>{cadenceLabel(p.IntervalValue, p.IntervalUnit)}</td>
                           <td className="num-center">{fmtDuration(p.DurationMinutes)}</td><td className="num-center">{p.OccurrenceCount}</td>
                           <td>{p.NextDueLocal ? fmtWall(p.NextDueLocal) : '—'}</td>

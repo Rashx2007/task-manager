@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { listMaintenancePlans, createMaintenancePlan, updateMaintenancePlan, deleteMaintenancePlan, generateNextMaintenanceOccurrence, listChecklistTemplates, createChecklistTemplate, updateChecklistTemplate, deleteChecklistTemplate, importChecklistTemplate, getTemplateForTask, listHolidays, createHoliday, updateHoliday, deleteHoliday } from '@/lib/maintenance-service';
+import { listMaintenancePlans, createMaintenancePlan, createMaintenancePlansAuto, updateMaintenancePlan, deleteMaintenancePlan, generateNextMaintenanceOccurrence, listChecklistTemplates, createChecklistTemplate, updateChecklistTemplate, deleteChecklistTemplate, importChecklistTemplate, getTemplateForTask, listHolidays, createHoliday, updateHoliday, deleteHoliday } from '@/lib/maintenance-service';
 import { TaskGroupError } from '@/lib/task-groups';
 
 export const runtime = 'nodejs';
@@ -33,11 +33,12 @@ export async function POST(request) {
     return reply({ success: false, error: 'درخواست معتبر نیست.', code: 'INVALID_BODY' }, 400);
   }
   const mode = body.mode || 'create';
-  if (!['create', 'update-plan', 'delete-plan', 'generate-next', 'create-template', 'update-template', 'delete-template', 'import-template', 'create-holiday', 'update-holiday', 'delete-holiday'].includes(mode)) {
+  if (!['create', 'create-auto', 'update-plan', 'delete-plan', 'generate-next', 'create-template', 'update-template', 'delete-template', 'import-template', 'create-holiday', 'update-holiday', 'delete-holiday'].includes(mode)) {
     return reply({ success: false, error: 'نوع عملیات معتبر نیست.', code: 'INVALID_MODE' }, 400);
   }
   try {
     const data = mode === 'generate-next' ? await generateNextMaintenanceOccurrence(body.planId, { force: body.force === true })
+      : mode === 'create-auto' ? await createMaintenancePlansAuto(body)
       : mode === 'update-plan' ? await updateMaintenancePlan(body)
       : mode === 'delete-plan' ? await deleteMaintenancePlan(body)
       : mode === 'create-template' ? await createChecklistTemplate(body)

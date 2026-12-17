@@ -150,6 +150,7 @@ export default function AssetsModal({
   const assetReadRef = useRef(0);
   const baseReadRef = useRef(0);
   const [base, setBase] = useState({ names: [], systems: [] });
+  const [subtypes, setSubtypes] = useState([]);
   const [selectedBaseSystemId, setSelectedBaseSystemId] = useState("");
   const [selectedBaseAssetNameId, setSelectedBaseAssetNameId] = useState("");
   const [newName, setNewName] = useState("");
@@ -188,6 +189,10 @@ export default function AssetsModal({
   useEffect(() => {
     loadAll();
     loadBase();
+    fetch("/api/equipment-subtypes")
+      .then((r) => r.json())
+      .then((d) => { if (d?.success) setSubtypes(d.data || []); })
+      .catch(() => {});
   }, [loadAll, loadBase]);
 
   // مقدار اولیه فقط یک بار از دستگاه فرم کار خوانده می‌شود؛ بازخوانی جدول فیلترهای کاربر را بازنویسی نمی‌کند.
@@ -924,13 +929,29 @@ const optionsFor = (field) => {
               </div>
               <div>
                 <label className="text-sm font-bold">زیرنوع دستگاه</label>
-                <ComboInput
-                  className={inp}
-                  value={form.Subtype || ""}
-                  onChange={(v) => setFormField("Subtype", v)}
-                  options={distinct(all.map((r) => r.Subtype))}
-                  placeholder="مثلاً دوگانه‌سوز (اختیاری)"
-                />
+                {(() => {
+                  const name = String(form.AssetName || "").trim();
+                  const opts = [];
+                  for (const s of subtypes) {
+                    if (!name || String(s.EquipmentType || "").trim() === name) opts.push(String(s.Title || "").trim());
+                  }
+                  for (const a of all) {
+                    if ((!name || String(a.AssetName || "").trim() === name) && String(a.Subtype || "").trim()) opts.push(String(a.Subtype).trim());
+                  }
+                  const options = [...new Set(opts.filter(Boolean))].sort((a, b) => a.localeCompare(b, "fa"));
+                  return (
+                    <ComboInput
+                      className={inp}
+                      value={form.Subtype || ""}
+                      onChange={(v) => setFormField("Subtype", v)}
+                      options={options}
+                      placeholder={options.length ? "از زیرنوع‌های ثبت‌شده انتخاب کنید" : "بدون زیرنوع (اختیاری)"}
+                    />
+                  );
+                })()}
+                {String(form.AssetName || "").trim() && !subtypes.some((s) => String(s.EquipmentType || "").trim() === String(form.AssetName).trim()) && (
+                  <p className="text-[11px] text-gray-600 mt-1">برای این نوع دستگاه زیرنوع ثبت نشده است؛ در صورت نیاز از بخش نگهداشت پیشگیرانه اضافه کنید.</p>
+                )}
               </div>
               <div className="md:col-span-2">
                 <label className="text-sm font-bold">مشخصات</label>
