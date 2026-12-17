@@ -1,7 +1,7 @@
 // Pure interval math for preventive-maintenance plans. No database calls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addIntervalMs, occurrenceWindow, parseDurationMinutes, parseChecklistText, checklistDescriptionText, validateIntervalValue, intervalValueOptions, buildChecklistTitle, cadenceLabel, isJalaliHolidayMs, isNonWorkDateMs } from '../lib/maintenance-plan.mjs';
+import { addIntervalMs, occurrenceWindow, parseDurationMinutes, parseChecklistText, checklistDescriptionText, validateIntervalValue, intervalValueOptions, buildChecklistTitle, buildMaintenanceGroupTitle, groupAssetsBySubtype, cadenceLabel, isJalaliHolidayMs, isNonWorkDateMs } from '../lib/maintenance-plan.mjs';
 
 const at = (...args) => Date.UTC(...args);
 test('day and week intervals add exact multiples', () => {
@@ -62,6 +62,20 @@ test('automatic checklist titles combine cadence adjective and equipment type', 
   assert.equal(buildChecklistTitle('پمپ', 2, 'hour'), 'چک‌لیست دوساعته پمپ');
   assert.equal(buildChecklistTitle('پمپ', 12, 'month'), 'چک‌لیست سالانه پمپ');
   assert.equal(cadenceLabel(1, 'day'), '۱ روز');
+  assert.equal(buildChecklistTitle('دیگ بخار', 1, 'day', 'دوگانه‌سوز'), 'چک‌لیست روزانه دیگ بخار (دوگانه‌سوز)');
+  assert.equal(buildChecklistTitle('دیگ بخار', 1, 'day', ''), 'چک‌لیست روزانه دیگ بخار');
+});
+test('maintenance groups split by subtype and keep a clean title', () => {
+  assert.equal(buildMaintenanceGroupTitle('چک‌لیست روزانه دیگ بخار', 'دوگانه‌سوز'), 'چک‌لیست روزانه دیگ بخار — دوگانه‌سوز');
+  assert.equal(buildMaintenanceGroupTitle('وارسی', ''), 'وارسی');
+  const buckets = groupAssetsBySubtype([
+    { AssetID: 1, Subtype: 'دوگانه‌سوز' },
+    { AssetID: 2, Subtype: 'سه‌پاس' },
+    { AssetID: 3, Subtype: 'دوگانه‌سوز' },
+    { AssetID: 4 },
+    null,
+  ]);
+  assert.deepEqual(buckets.map(b => [b.subtype, b.assets.map(a => a.AssetID)]), [['دوگانه‌سوز', [1, 3]], ['سه‌پاس', [2]], ['', [4]]]);
 });
 test('fixed Jalali holidays and Thu/Fri are non-work dates', () => {
   // 2026-03-21 = 1405/01/01 (Nowruz)

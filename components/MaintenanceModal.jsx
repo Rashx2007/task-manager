@@ -48,11 +48,11 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   const [fixedError, setFixedError] = useState('');
   const fixedTableWrapRef = useRef(null);
 
-  const [tplForm, setTplForm] = useState({ equipmentType: '', intervalValue: '1', intervalUnit: 'day', hours: '0', minutes: '15', description: '' });
+  const [tplForm, setTplForm] = useState({ equipmentType: '', equipmentSubtype: '', intervalValue: '1', intervalUnit: 'day', hours: '0', minutes: '15', description: '' });
   const [tplItems, setTplItems] = useState([emptyItemRow()]);
   const [editingTemplateId, setEditingTemplateId] = useState(null);
 
-  const [form, setForm] = useState({ title: '', responsible: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1' });
+  const [form, setForm] = useState({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1' });
   const [editingPlanId, setEditingPlanId] = useState(null);
   const [anchorDate, setAnchorDate] = useState(() => { const d = new Date(); d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0); return d; });
   const [openClock, setOpenClock] = useState(false);
@@ -104,16 +104,20 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   const setTpl = (k) => (e) => setTplForm((p) => ({ ...p, [k]: e.target.value }));
 
   const equipmentTypes = useMemo(() => [...new Set(assets.map((a) => String(a.AssetName || '').trim()).filter(Boolean))], [assets]);
+  const equipmentSubtypes = useMemo(() => [...new Set(assets.map((a) => String(a.Subtype || '').trim()).filter(Boolean))], [assets]);
   const selectedTemplate = templates.find((t) => String(t.TemplateID) === String(form.templateId)) || null;
   const assetOptions = useMemo(
-    () => (selectedTemplate ? assets.filter((a) => String(a.AssetName || '').trim() === String(selectedTemplate.EquipmentType || '').trim()) : assets),
+    () => (selectedTemplate
+      ? assets.filter((a) => String(a.AssetName || '').trim() === String(selectedTemplate.EquipmentType || '').trim()
+        && (!String(selectedTemplate.EquipmentSubtype || '').trim() || String(a.Subtype || '').trim() === String(selectedTemplate.EquipmentSubtype || '').trim()))
+      : assets),
     [assets, selectedTemplate],
   );
   const selectedAsset = assets.find((a) => String(a.AssetID) === String(form.assetId)) || null;
-  const tplAutoTitle = buildChecklistTitle(tplForm.equipmentType, Number(tplForm.intervalValue), tplForm.intervalUnit);
+  const tplAutoTitle = buildChecklistTitle(tplForm.equipmentType, Number(tplForm.intervalValue), tplForm.intervalUnit, tplForm.equipmentSubtype);
 
   const resetTplForm = () => {
-    setTplForm({ equipmentType: '', intervalValue: '1', intervalUnit: 'day', hours: '0', minutes: '15', description: '' });
+    setTplForm({ equipmentType: '', equipmentSubtype: '', intervalValue: '1', intervalUnit: 'day', hours: '0', minutes: '15', description: '' });
     setTplItems([emptyItemRow()]);
     setEditingTemplateId(null);
   };
@@ -133,7 +137,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
     setBusy(true); setError('');
     try {
       const body = {
-        equipmentType: tplForm.equipmentType.trim(), intervalValue: Number(tplForm.intervalValue), intervalUnit: tplForm.intervalUnit,
+        equipmentType: tplForm.equipmentType.trim(), equipmentSubtype: tplForm.equipmentSubtype.trim(), intervalValue: Number(tplForm.intervalValue), intervalUnit: tplForm.intervalUnit,
         durationMinutes, hours: Number(tplForm.hours || 0), minutes: Number(tplForm.minutes || 0),
         description: tplForm.description || undefined, items,
       };
@@ -176,7 +180,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
     setEditingTemplateId(tpl.TemplateID);
     const dur = Number(tpl.DurationMinutes ?? tpl.durationMinutes ?? 15);
     setTplForm({
-      equipmentType: tpl.EquipmentType || '', description: tpl.Description || '',
+      equipmentType: tpl.EquipmentType || '', equipmentSubtype: tpl.EquipmentSubtype || '', description: tpl.Description || '',
       intervalValue: String(tpl.IntervalValue ?? tpl.intervalValue ?? 1), intervalUnit: tpl.IntervalUnit || tpl.intervalUnit || 'day',
       hours: String(Math.floor(dur / 60)), minutes: String(dur % 60),
     });
@@ -204,12 +208,12 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
       // فقط عنوان و تناوب از چک‌لیست می‌آیند؛ مدت انجام کار در برنامه جداگانه از کاربر گرفته می‌شود
       // و مدتِ خودِ چک‌لیست برای کارها اعمال اجباری ندارد.
       setForm((p) => ({
-        ...p, templateId: tid, title: tpl.Title, assetId: '',
+        ...p, templateId: tid, title: tpl.Title, assetId: '', equipmentSubtype: tpl.EquipmentSubtype || '',
         intervalValue: String(tpl.IntervalValue ?? tpl.intervalValue ?? 1), intervalUnit: tpl.IntervalUnit || tpl.intervalUnit || 'day',
       }));
     } else {
       // بازگشت به «بدون چک‌لیست»: همهٔ فیلدهای خودکارپرشده خالی و تجهیز دوباره قابل انتخاب می‌شود.
-      setForm((p) => ({ ...p, templateId: '', title: '', assetId: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', description: '' }));
+      setForm((p) => ({ ...p, templateId: '', title: '', assetId: '', equipmentSubtype: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', description: '' }));
     }
   };
 
@@ -270,6 +274,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   const planBody = (extra = {}) => ({
     title: form.title.trim(),
     equipmentName: selectedAsset ? `${selectedAsset.AssetName}${selectedAsset.AssetNumber != null && selectedAsset.AssetNumber !== '' ? ` (${selectedAsset.AssetNumber})` : ''}` : (selectedTemplate ? selectedTemplate.EquipmentType : undefined),
+    equipmentSubtype: selectedTemplate ? (selectedTemplate.EquipmentSubtype || '') : (form.equipmentSubtype.trim() || undefined),
     description: form.description || undefined, responsible: form.responsible.trim() || undefined,
     templateId: form.templateId ? Number(form.templateId) : undefined,
     assetId: form.assetId ? Number(form.assetId) : undefined,
@@ -327,7 +332,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   };
 
   const resetPlanForm = () => {
-    setForm({ title: '', responsible: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1' });
+    setForm({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1' });
     setEditingPlanId(null);
   };
 
@@ -335,7 +340,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
     setEditingPlanId(p.PlanID);
     const dur = Number(p.DurationMinutes || 60);
     setForm({
-      title: p.Title || '', responsible: p.Responsible || '', description: p.Description || '',
+      title: p.Title || '', responsible: p.Responsible || '', equipmentSubtype: p.EquipmentSubtype || '', description: p.Description || '',
       intervalValue: String(p.IntervalValue), intervalUnit: p.IntervalUnit || 'month',
       hours: String(Math.floor(dur / 60)), minutes: String(dur % 60),
       templateId: p.TemplateID != null ? String(p.TemplateID) : '', assetId: p.AssetID != null ? String(p.AssetID) : '',
@@ -462,6 +467,14 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                 </datalist>
               </div>
               <div>
+                <label className="block text-xs font-bold mb-1">زیرنوع دستگاه (اختیاری)</label>
+                <input className={inpH} value={tplForm.equipmentSubtype} maxLength={100} list="pm-equipment-subtypes" onChange={setTpl('equipmentSubtype')} placeholder="خالی = همهٔ زیرنوع‌ها؛ مثلاً دوگانه‌سوز" />
+                <datalist id="pm-equipment-subtypes">
+                  {equipmentSubtypes.map((n) => <option key={n} value={n} />)}
+                </datalist>
+                <p className="text-[11px] text-gray-600 mt-1">اگر نوع دستگاه چند زیرنوع دارد، برای هر زیرنوع چک‌لیست جدا بسازید.</p>
+              </div>
+              <div>
                 <label className="block text-xs font-bold mb-1">عنوان چک‌لیست (خودکار)</label>
                 <input className={`${inpH} bg-gray-100`} value={tplAutoTitle} readOnly disabled />
               </div>
@@ -511,7 +524,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
               <div className="mt-3 flex flex-col gap-1">
                 {templates.map((tpl) => (
                   <div key={tpl.TemplateID} className="flex items-center gap-2 text-sm border rounded px-2 py-1 flex-wrap">
-                    <span className="flex-1">{tpl.TemplateID} - {tpl.Title} ({tpl.EquipmentType}) — {cadenceLabel(tpl.IntervalValue ?? tpl.intervalValue, tpl.IntervalUnit || tpl.intervalUnit)} — مدت {fmtDuration(tpl.DurationMinutes ?? tpl.durationMinutes)} — {(tpl.items || []).length} مورد</span>
+                    <span className="flex-1">{tpl.TemplateID} - {tpl.Title} ({tpl.EquipmentType}{tpl.EquipmentSubtype ? ` / ${tpl.EquipmentSubtype}` : ''}) — {cadenceLabel(tpl.IntervalValue ?? tpl.intervalValue, tpl.IntervalUnit || tpl.intervalUnit)} — مدت {fmtDuration(tpl.DurationMinutes ?? tpl.durationMinutes)} — {(tpl.items || []).length} مورد</span>
                     <button type="button" className="btn-primary px-2 py-0 text-xs" disabled={busy} onClick={() => openChecklistPrint(tpl)}>چاپ A4</button>
                     <button type="button" className="btn-primary px-2 py-0 text-xs" disabled={busy} onClick={() => editTemplate(tpl)}>ویرایش</button>
                     <button type="button" className="btn-danger px-2 py-0 text-xs" disabled={busy} onClick={() => removeTemplate(tpl)}>حذف</button>
@@ -530,14 +543,18 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                 <div className="sm:col-span-2"><label className="block text-xs font-bold mb-1">چک‌لیست</label>
                   <select className={inpH} value={form.templateId} onChange={onTemplateChange}>
                     <option value="">بدون چک‌لیست</option>
-                    {templates.map((t) => <option key={t.TemplateID} value={t.TemplateID}>{t.TemplateID} - {t.Title} ({t.EquipmentType})</option>)}
+                    {templates.map((t) => <option key={t.TemplateID} value={t.TemplateID}>{t.TemplateID} - {t.Title} ({t.EquipmentType}{t.EquipmentSubtype ? ` / ${t.EquipmentSubtype}` : ''})</option>)}
                   </select>
                 </div>
                 <div className="sm:col-span-2"><label className="block text-xs font-bold mb-1">عنوان وارسی *</label><input className={inpH} value={form.title} maxLength={200} onChange={set('title')} /></div>
+                <div><label className="block text-xs font-bold mb-1">زیرنوع دستگاه</label>
+                  <input className={`${inpH} ${selectedTemplate ? 'bg-gray-100' : ''}`} value={selectedTemplate ? (selectedTemplate.EquipmentSubtype || '') : form.equipmentSubtype} maxLength={100} list="pm-equipment-subtypes" disabled={!!selectedTemplate} placeholder={selectedTemplate ? 'همهٔ زیرنوع‌ها (از چک‌لیست)' : 'اختیاری؛ مثلاً دوگانه‌سوز'} onChange={set('equipmentSubtype')} />
+                  {selectedTemplate && <p className="text-[11px] text-gray-600 mt-1">از چک‌لیست گرفته شده است؛ رخدادها به تفکیک زیرنوع گروه‌بندی می‌شوند.</p>}
+                </div>
                 <div><label className="block text-xs font-bold mb-1">تجهیز</label>
                   <select className={inpH} value={form.assetId} onChange={set('assetId')}>
-                    <option value="">{selectedTemplate ? 'همهٔ دستگاه‌های این نوع' : 'بدون محدودیت تجهیز'}</option>
-                    {assetOptions.map((a) => <option key={a.AssetID} value={a.AssetID}>{a.AssetName}{a.AssetNumber != null && a.AssetNumber !== '' ? ` (${a.AssetNumber})` : ''}</option>)}
+                    <option value="">{selectedTemplate ? (selectedTemplate.EquipmentSubtype ? 'همهٔ دستگاه‌های این زیرنوع' : 'همهٔ دستگاه‌های این نوع (گروه جدا برای هر زیرنوع)') : 'بدون محدودیت تجهیز'}</option>
+                    {assetOptions.map((a) => <option key={a.AssetID} value={a.AssetID}>{a.AssetName}{a.Subtype ? ` / ${a.Subtype}` : ''}{a.AssetNumber != null && a.AssetNumber !== '' ? ` (${a.AssetNumber})` : ''}</option>)}
                   </select>
                 </div>
                 <div><label className="block text-xs font-bold mb-1">مسئول انجام (اختیاری)</label>
@@ -636,7 +653,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                       const tpl = templates.find((t) => String(t.TemplateID) === String(p.TemplateID));
                       return (
                         <tr key={p.PlanID}>
-                          <td>{p.Title}</td><td>{p.EquipmentName || '-'}</td><td>{tpl ? tpl.Title : 'بدون چک‌لیست'}</td>
+                          <td>{p.Title}</td><td>{p.EquipmentName || '-'}{p.EquipmentSubtype ? ` / ${p.EquipmentSubtype}` : ''}</td><td>{tpl ? tpl.Title : 'بدون چک‌لیست'}</td>
                           <td>{cadenceLabel(p.IntervalValue, p.IntervalUnit)}</td>
                           <td className="num-center">{fmtDuration(p.DurationMinutes)}</td><td className="num-center">{p.OccurrenceCount}</td>
                           <td>{p.NextDueLocal ? fmtWall(p.NextDueLocal) : '—'}</td>

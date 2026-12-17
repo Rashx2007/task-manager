@@ -14,34 +14,35 @@ async function setup(opts = {}) {
   const tx = async (sql, params = []) => {
     calls.push({ sql, params });
     if (sql.includes('sp_getapplock')) return [{ LockResult: 0 }];
-    if (sql.includes('OBJECT_ID')) return opts.noSchema ? [{ planId: null, tplId: null, len: null }] : [{ planId: 1, tplId: 1, len: 1, planAssetId: 1, tplIntervalValue: 1, tplIntervalUnit: 1, tplDuration: 1, holId: 1, itemParamName: 1, itemParamValue: 1 }];
+    if (sql.includes('OBJECT_ID')) return opts.noSchema ? [{ planId: null, tplId: null, len: null }] : [{ planId: 1, tplId: 1, len: 1, planAssetId: 1, tplIntervalValue: 1, tplIntervalUnit: 1, tplDuration: 1, holId: 1, itemParamName: 1, itemParamValue: 1, assetSubtype: 1, tplSubtype: 1, planSubtype: 1 }];
     if (sql.includes('maintenance:holidays-load')) return state.holidays.filter(h => h.IsActive !== 0);
     if (sql.includes('maintenance:holiday-duplicate')) return [{ c: state.holidays.filter(h => h.HolidayDate === params[0] && (params[1] == null || h.HolidayID !== params[1])).length }];
     if (sql.includes('maintenance:holiday-insert')) { const r = { HolidayID: ++state.holidaySerial, HolidayDate: params[0], Title: params[1], Source: 'manual', IsActive: params[2] }; state.holidays.push(r); return [{ HolidayID: r.HolidayID }]; }
     if (sql.includes('maintenance:holiday-load')) return state.holidays.filter(h => h.HolidayID === params[0]);
     if (sql.includes('maintenance:holiday-update')) { const r = state.holidays.find(h => h.HolidayID === params[3]); if (!r) return []; r.HolidayDate = params[0]; r.Title = params[1]; r.IsActive = params[2]; return [{ HolidayID: r.HolidayID }]; }
     if (sql.includes('maintenance:holiday-delete')) { const i = state.holidays.findIndex(h => h.HolidayID === params[0]); if (i < 0) return []; return [state.holidays.splice(i, 1)[0]]; }
-    if (sql.includes('maintenance:template-duplicate')) return [{ c: state.templates.filter(t => t.EquipmentType === params[0] && Number(t.IntervalValue) === Number(params[1]) && t.IntervalUnit === params[2] && (params[3] == null || t.TemplateID !== params[3])).length }];
-    if (sql.includes('maintenance:template-insert')) { const r = { TemplateID: ++state.tplSerial, EquipmentType: params[0], Title: params[1], Description: params[2], IntervalValue: params[3], IntervalUnit: params[4], DurationMinutes: params[5], IsActive: 1 }; state.templates.push(r); return [{ TemplateID: r.TemplateID }]; }
+    if (sql.includes('maintenance:template-duplicate')) return [{ c: state.templates.filter(t => t.EquipmentType === params[0] && String(t.EquipmentSubtype ?? '') === String(params[1] ?? '') && Number(t.IntervalValue) === Number(params[2]) && t.IntervalUnit === params[3] && (params[4] == null || t.TemplateID !== params[4])).length }];
+    if (sql.includes('maintenance:template-insert')) { const r = { TemplateID: ++state.tplSerial, EquipmentType: params[0], EquipmentSubtype: params[1] ?? '', Title: params[2], Description: params[3], IntervalValue: params[4], IntervalUnit: params[5], DurationMinutes: params[6], IsActive: 1 }; state.templates.push(r); return [{ TemplateID: r.TemplateID }]; }
     if (sql.includes('maintenance:item-insert')) { state.items.push({ ItemID: ++state.itemSerial, TemplateID: params[0], Ordinal: params[1], ItemText: params[2], HoursText: params[3], ParameterName: params[4] ?? null, ParameterValue: params[5] ?? null, Note: params[6] ?? null }); return []; }
     if (sql.includes('maintenance:template-load')) return state.templates.filter(t => t.TemplateID === params[0]);
     if (sql.includes('maintenance:template-items')) return state.items.filter(i => i.TemplateID === params[0]).sort((a, b) => a.Ordinal - b.Ordinal);
-    if (sql.includes('maintenance:template-update')) { const r = state.templates.find(t => t.TemplateID === params[6]); if (!r) return []; r.EquipmentType = params[0]; r.Title = params[1]; r.Description = params[2]; r.IntervalValue = params[3]; r.IntervalUnit = params[4]; r.DurationMinutes = params[5]; return [{ TemplateID: r.TemplateID }]; }
+    if (sql.includes('maintenance:template-update')) { const r = state.templates.find(t => t.TemplateID === params[7]); if (!r) return []; r.EquipmentType = params[0]; r.EquipmentSubtype = params[1] ?? ''; r.Title = params[2]; r.Description = params[3]; r.IntervalValue = params[4]; r.IntervalUnit = params[5]; r.DurationMinutes = params[6]; return [{ TemplateID: r.TemplateID }]; }
     if (sql.includes('maintenance:item-delete-all')) { state.items = state.items.filter(i => i.TemplateID !== params[0]); return []; }
     if (sql.includes('maintenance:template-delete')) { const i = state.templates.findIndex(t => t.TemplateID === params[0]); if (i < 0) return []; return [state.templates.splice(i, 1)[0]]; }
     if (sql.includes('maintenance:template-used')) return [{ c: state.plans.filter(p => p.TemplateID === params[0]).length }];
     if (sql.includes('maintenance:fixed-conflict')) return [{ c: state.times.filter(t => t.FixedDueTime === 1 && t.DueDateTime < params[0] && t.EndDateTime > params[1]).length }];
     if (sql.includes('maintenance:asset-by-id')) return state.assets.filter(a => a.AssetID === params[0]);
+    if (sql.includes('maintenance:assets')) return state.assets.filter(a => String(a.AssetName).trim() === String(params[0]).trim() && (!String(params[1] ?? '').trim() || String(a.Subtype ?? '').trim() === String(params[1]).trim()) && a.IsActive !== 0);
     if (sql.includes('Asset_2_tbl')) return state.assets.filter(a => String(a.AssetName).trim() === String(params[0]).trim() && a.IsActive !== 0);
     if (sql.includes('maintenance:group-insert')) { const r = { GroupID: ++state.groupSerial, Title: params[0], IsActive: 1, Version: '0000000000000001' }; state.groups.push(r); return [{ GroupID: r.GroupID }]; }
     if (sql.includes('maintenance:group-member')) { state.groupMembers.push({ GroupID: params[0], TaskID: params[1], SyncEnabled: 1, LeftAt: null }); return [{ GroupID: params[0], TaskID: params[1] }]; }
     if (sql.includes('maintenance:occ-keys')) return state.tasks.filter(t => t.MaintenancePlanID === params[0]).map(t => ({ MaintenanceOccurrenceKey: t.MaintenanceOccurrenceKey }));
     if (sql.includes('maintenance:occ-remaining')) { const prefix = String(params[1]).replace('%', ''); return [{ c: state.tasks.filter(t => t.MaintenancePlanID === params[0] && String(t.MaintenanceOccurrenceKey).startsWith(prefix) && t.Complited === 0).length }]; }
     if (sql.includes('maintenance:plan-insert')) {
-      const r = { PlanID: ++state.serial, Title: params[0], EquipmentName: params[1], Description: params[2], Responsible: params[3], IntervalValue: params[4], IntervalUnit: params[5], AnchorDueDateTime: params[6], EndDueDateTime: params[7], DurationMinutes: params[8], IsActive: 1, TemplateID: params[9] ?? null, AssetID: params[10] ?? null };
+      const r = { PlanID: ++state.serial, Title: params[0], EquipmentName: params[1], EquipmentSubtype: params[2] ?? null, Description: params[3], Responsible: params[4], IntervalValue: params[5], IntervalUnit: params[6], AnchorDueDateTime: params[7], EndDueDateTime: params[8], DurationMinutes: params[9], IsActive: 1, TemplateID: params[10] ?? null, AssetID: params[11] ?? null };
       state.plans.push(r); return [{ PlanID: r.PlanID }];
     }
-    if (sql.includes('maintenance:plan-update')) { const r = state.plans.find(p => p.PlanID === params[12]); if (!r) return []; Object.assign(r, { Title: params[0], EquipmentName: params[1], Description: params[2], Responsible: params[3], IntervalValue: params[4], IntervalUnit: params[5], AnchorDueDateTime: params[6], EndDueDateTime: params[7], DurationMinutes: params[8], IsActive: params[9], TemplateID: params[10], AssetID: params[11] }); return [{ PlanID: r.PlanID }]; }
+    if (sql.includes('maintenance:plan-update')) { const r = state.plans.find(p => p.PlanID === params[13]); if (!r) return []; Object.assign(r, { Title: params[0], EquipmentName: params[1], EquipmentSubtype: params[2] ?? null, Description: params[3], Responsible: params[4], IntervalValue: params[5], IntervalUnit: params[6], AnchorDueDateTime: params[7], EndDueDateTime: params[8], DurationMinutes: params[9], IsActive: params[10], TemplateID: params[11], AssetID: params[12] }); return [{ PlanID: r.PlanID }]; }
     if (sql.includes('maintenance:plan-delete')) { const i = state.plans.findIndex(p => p.PlanID === params[0]); if (i < 0) return []; return [state.plans.splice(i, 1)[0]]; }
     if (sql.includes('maintenance:plan-load')) return state.plans.filter(p => p.PlanID === params[0]);
     if (sql.includes('maintenance:occ-check')) return state.tasks.filter(t => t.MaintenancePlanID === params[0] && t.MaintenanceOccurrenceKey === params[1]);
@@ -58,7 +59,7 @@ async function setup(opts = {}) {
   };
   const query = async (sql, params = []) => {
     calls.push({ sql, params, kind: 'query' });
-    if (sql.includes('OBJECT_ID')) return opts.noSchema ? [{ planId: null, tplId: null, len: null }] : [{ planId: 1, tplId: 1, len: 1, planAssetId: 1, tplIntervalValue: 1, tplIntervalUnit: 1, tplDuration: 1, holId: 1, itemParamName: 1, itemParamValue: 1 }];
+    if (sql.includes('OBJECT_ID')) return opts.noSchema ? [{ planId: null, tplId: null, len: null }] : [{ planId: 1, tplId: 1, len: 1, planAssetId: 1, tplIntervalValue: 1, tplIntervalUnit: 1, tplDuration: 1, holId: 1, itemParamName: 1, itemParamValue: 1, assetSubtype: 1, tplSubtype: 1, planSubtype: 1 }];
     if (sql.includes('maintenance:holidays-load')) return state.holidays.filter(h => h.IsActive !== 0);
     if (sql.includes('maintenance:holidays-list')) return [...state.holidays].sort((a, b) => String(a.HolidayDate).localeCompare(String(b.HolidayDate)));
     if (sql.includes('maintenance:task-template')) {
@@ -71,7 +72,7 @@ async function setup(opts = {}) {
     if (sql.includes('maintenance:template-items')) return state.items.filter(i => i.TemplateID === params[0]).sort((a, b) => a.Ordinal - b.Ordinal);
     if (sql.includes('MaintenanceOccurrenceKey')) return state.tasks.filter(t => t.MaintenancePlanID != null).map(t => ({ MaintenancePlanID: t.MaintenancePlanID, MaintenanceOccurrenceKey: t.MaintenanceOccurrenceKey }));
     if (sql.includes('ChecklistItem_tbl')) return [...state.items].sort((a, b) => a.TemplateID - b.TemplateID || a.Ordinal - b.Ordinal).map(r => ({ ...r }));
-    if (sql.includes('ChecklistTemplate_tbl')) return state.templates.map(p => ({ ...p }));
+    if (sql.includes('ChecklistTemplate_tbl')) return [...state.templates].sort((a, b) => String(a.EquipmentType).localeCompare(String(b.EquipmentType)) || String(a.Title).localeCompare(String(b.Title)) || a.TemplateID - b.TemplateID).map(p => ({ ...p }));
     if (sql.includes('MaintenancePlan_tbl')) return state.plans.map(p => ({ ...p, OccurrenceTaskCount: state.tasks.filter(t => t.MaintenancePlanID === p.PlanID).length }));
     throw Error('Unhandled query ' + sql);
   };
@@ -196,6 +197,41 @@ test('template CRUD, file import and grouped occurrence per matching asset', asy
   assert.equal(h.state().plans.find(p => p.PlanID === r.planId).IntervalValue, 1); // template cadence wins over body (5)
   assert.ok(occTasks.every(t => String(t.Descriptions).includes('سطح آب')));
   assert.equal(h.state().groupMembers.length, 2);
+});
+test('subtype checklist scopes assets and whole-type checklist groups per subtype', async () => {
+  const h = await setup();
+  h.state().assets.push(
+    { AssetID: 11, AssetName: 'دیگ بخار', AssetNumber: 1, Subtype: 'دوگانه‌سوز', IsActive: 1 },
+    { AssetID: 12, AssetName: 'دیگ بخار', AssetNumber: 2, Subtype: 'سه‌پاس', IsActive: 1 },
+    { AssetID: 13, AssetName: 'دیگ بخار', AssetNumber: 3, Subtype: 'سه‌پاس', IsActive: 1 },
+    { AssetID: 14, AssetName: 'دیگ بخار', AssetNumber: 4, IsActive: 1 },
+  );
+  // Same type and cadence can have one generic checklist and one per subtype.
+  const generic = await h.api.createChecklistTemplate({ equipmentType: 'دیگ بخار', intervalValue: 1, intervalUnit: 'week', durationMinutes: 20, items: [{ text: 'بازدید کلی' }] });
+  const sub = await h.api.createChecklistTemplate({ equipmentType: 'دیگ بخار', equipmentSubtype: 'سه‌پاس', intervalValue: 1, intervalUnit: 'week', durationMinutes: 30, items: [{ text: 'بررسی سه‌پاس' }] });
+  await assert.rejects(
+    h.api.createChecklistTemplate({ equipmentType: 'دیگ بخار', equipmentSubtype: 'سه‌پاس', intervalValue: 1, intervalUnit: 'week', durationMinutes: 10, items: [{ text: 'تکراری' }] }),
+    code('TEMPLATE_DUPLICATE'),
+  );
+  const templates = await h.api.listChecklistTemplates();
+  const subTpl = templates.find(t => t.TemplateID === sub.templateId);
+  assert.equal(subTpl.EquipmentSubtype, 'سه‌پاس');
+  assert.equal(subTpl.Title, 'چک‌لیست هفتگی دیگ بخار (سه‌پاس)');
+  // Subtype checklist: only its assets, one group with the subtype in its title.
+  const rSub = await h.api.createMaintenancePlan({ templateId: sub.templateId, title: 'چک‌لیست هفتگی دیگ بخار (سه‌پاس)', intervalValue: 1, intervalUnit: 'week', anchorStartLocal: '2026-11-01 08:00:00', hours: 0, minutes: 30 });
+  const subTasks = h.state().tasks.filter(t => t.MaintenancePlanID === rSub.planId);
+  assert.deepEqual(subTasks.map(t => t.AssetID).sort(), [12, 13]);
+  assert.equal(h.state().plans.find(p => p.PlanID === rSub.planId).EquipmentSubtype, 'سه‌پاس');
+  const subGroups = h.state().groups.filter(g => g.Title.includes('سه‌پاس'));
+  assert.equal(subGroups.length, 1);
+  assert.equal(h.state().groupMembers.filter(m => m.GroupID === subGroups[0].GroupID).length, 2);
+  // Generic checklist: all assets, one group per subtype (single-subtype groups are allowed when splitting).
+  const rGeneric = await h.api.createMaintenancePlan({ templateId: generic.templateId, title: 'چک‌لیست هفتگی دیگ بخار', intervalValue: 1, intervalUnit: 'week', anchorStartLocal: '2026-11-02 08:00:00', hours: 1, minutes: 0 });
+  assert.equal(rGeneric.occurrence.taskIds.length, 4);
+  assert.equal(rGeneric.occurrence.groups.length, 3);
+  const titles = rGeneric.occurrence.groups.map(g => h.state().groups.find(x => x.GroupID === g.groupId).Title).sort();
+  assert.equal(titles.join('|'), ['چک‌لیست هفتگی دیگ بخار', 'چک‌لیست هفتگی دیگ بخار — دوگانه‌سوز', 'چک‌لیست هفتگی دیگ بخار — سه‌پاس'].sort().join('|'));
+  assert.equal(rGeneric.occurrence.groups.map(g => g.taskIds.length).sort().join(','), '1,1,2');
 });
 test('hourly plan generates half-hour occurrences', async () => {
   const h = await setup();

@@ -11,8 +11,8 @@ export async function GET(request, { params }) {
 }
 export async function PUT(request, { params }) {
   const { id } = await params; const b = await request.json();
-  await query(`UPDATE Asset_2_tbl SET AssetName=?, AssetNumber=?, Building=?, Block=?, Floor=?, Entrance=?, Location=?, MechSystem=?, Specifications=?, PropertyCode=?, SerialNumber=?, FolderPath=? WHERE AssetID=?`,
-    [b.AssetName, num(b.AssetNumber), b.Building, b.Block || null, dec(b.Floor), b.Entrance || null, b.Location || null, b.MechSystem || null, b.Specifications || null, num(b.PropertyCode), num(b.SerialNumber), b.FolderPath || null, Number(id)]);
+  await query(`UPDATE Asset_2_tbl SET AssetName=?, AssetNumber=?, Building=?, Block=?, Floor=?, Entrance=?, Location=?, MechSystem=?, Specifications=?, Subtype=?, PropertyCode=?, SerialNumber=?, FolderPath=? WHERE AssetID=?`,
+    [b.AssetName, num(b.AssetNumber), b.Building, b.Block || null, dec(b.Floor), b.Entrance || null, b.Location || null, b.MechSystem || null, b.Specifications || null, b.Subtype || null, num(b.PropertyCode), num(b.SerialNumber), b.FolderPath || null, Number(id)]);
   return NextResponse.json({ success: true });
 }
 export async function DELETE(request, { params }) {

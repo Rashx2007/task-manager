@@ -365,6 +365,7 @@ const optionsFor = (field) => {
       Location: "",
       MechSystem: "",
       Specifications: "",
+      Subtype: "",
       PropertyCode: "0",
       SerialNumber: "0",
       FolderPath: DEFAULT_ASSET_FOLDER,
@@ -919,6 +920,16 @@ const optionsFor = (field) => {
                   value={form.SerialNumber}
                   onChange={(v) => setFormField("SerialNumber", v)}
                   options={optionsFor("SerialNumber")}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-bold">زیرنوع دستگاه</label>
+                <ComboInput
+                  className={inp}
+                  value={form.Subtype || ""}
+                  onChange={(v) => setFormField("Subtype", v)}
+                  options={distinct(all.map((r) => r.Subtype))}
+                  placeholder="مثلاً دوگانه‌سوز (اختیاری)"
                 />
               </div>
               <div className="md:col-span-2">
