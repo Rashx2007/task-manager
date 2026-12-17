@@ -180,13 +180,12 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
     });
   };
   const selectedTemplate = templates.find((t) => String(t.TemplateID) === String(form.templateId)) || null;
-  const assetOptions = useMemo(
-    () => (selectedTemplate
-      ? assets.filter((a) => String(a.AssetName || '').trim() === String(selectedTemplate.EquipmentType || '').trim()
-        && (!String(selectedTemplate.EquipmentSubtype || '').trim() || String(a.Subtype || '').trim() === String(selectedTemplate.EquipmentSubtype || '').trim()))
-      : assets),
-    [assets, selectedTemplate],
-  );
+  const assetOptions = useMemo(() => {
+    if (!selectedTemplate) return assets;
+    const wantedSubtype = String(selectedTemplate.EquipmentSubtype || form.equipmentSubtype || '').trim();
+    return assets.filter((a) => String(a.AssetName || '').trim() === String(selectedTemplate.EquipmentType || '').trim()
+      && (!wantedSubtype || String(a.Subtype || '').trim() === wantedSubtype));
+  }, [assets, selectedTemplate, form.equipmentSubtype]);
   const selectedAsset = assets.find((a) => String(a.AssetID) === String(form.assetId)) || null;
   const tplAutoTitle = buildChecklistTitle(tplForm.equipmentType, Number(tplForm.intervalValue), tplForm.intervalUnit, tplForm.equipmentSubtype);
 
@@ -603,7 +602,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
           <button type="button" className={tabBtn(view === 'checklists')} onClick={() => setView('checklists')}>چک‌لیست‌ها</button>
           <button type="button" className={tabBtn(view === 'programs')} onClick={() => setView('programs')}>برنامه نگهداشت دستگاه‌ها</button>
         </div>
-        <p className="text-xs text-gray-600 mb-3">هر برنامه یک کار ثابتِ دوره‌ای می‌سازد؛ رخداد بعدی پس از اتمام رخداد جاری به‌صورت خودکار ساخته می‌شود.</p>
+        {view === 'programs' && <p className="text-xs text-gray-600 mb-3">هر برنامه یک کار ثابتِ دوره‌ای می‌سازد؛ رخداد بعدی پس از اتمام رخداد جاری به‌صورت خودکار ساخته می‌شود.</p>}
         {error && <p role="alert" className="text-red-800 text-sm mb-2">{error}</p>}
 
         {view === 'checklists' && (
@@ -755,7 +754,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
               if (!draft) return null;
               const mapping = draft.mapping || {};
               const mappedCount = applyChecklistMapping(draft.headers || [], draft.rows || [], mapping).length;
-              const opts = draft.headers?.length || 0;
+              const opts = Math.max(draft.headers?.length || 0, ...(draft.rows || []).map((r) => (Array.isArray(r) ? r.length : 0)), 0);
               return (
                 <div className="mt-3 border-2 border-indigo-400 rounded p-2 bg-indigo-50">
                   <div className="flex items-center justify-between flex-wrap gap-2 mb-1">
@@ -835,7 +834,14 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                 <div className="sm:col-span-2"><label className="block text-xs font-bold mb-1">عنوان وارسی *</label><input className={inpH} value={form.title} maxLength={200} onChange={set('title')} /></div>
                 <div><label className="block text-xs font-bold mb-1">زیرنوع دستگاه</label>
                   {selectedTemplate ? (
-                    <input className={`${inpH} bg-gray-100`} value={subtypeDisplay(selectedTemplate.EquipmentType, selectedTemplate.EquipmentSubtype || form.equipmentSubtype)} readOnly disabled />
+                    !String(selectedTemplate.EquipmentSubtype || '').trim() && subtypesForType(selectedTemplate.EquipmentType).length > 0 ? (
+                      <select className={inpH} value={form.equipmentSubtype} onChange={set('equipmentSubtype')}>
+                        <option value="">همه زیرانواع</option>
+                        {subtypesForType(selectedTemplate.EquipmentType).map((s) => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                    ) : (
+                      <input className={`${inpH} bg-gray-100`} value={subtypeDisplay(selectedTemplate.EquipmentType, selectedTemplate.EquipmentSubtype || form.equipmentSubtype)} readOnly disabled />
+                    )
                   ) : (
                     <>
                       <input className={inpH} value={form.equipmentSubtype} maxLength={100} list="pm-equipment-subtypes" placeholder={NO_SUBTYPE_LABEL} onChange={set('equipmentSubtype')} />

@@ -17,6 +17,28 @@ test('cell type detects hours, weekdays, numbers and text', () => {
   assert.equal(detectCellType(''), 'empty');
 });
 
+test('weekday with space is detected and duplicate headers are resolved by data type', () => {
+  assert.equal(detectCellType('سه شنبه'), 'weekday');
+  assert.equal(detectCellType('سه‌شنبه'), 'weekday');
+  const { mapping, issues } = suggestChecklistMapping(
+    ['ردیف', 'مورد وارسی', 'توضیح', 'توضیح'],
+    [['1', 'بازدید', 'نکته', '۸، ۱۶']],
+  );
+  assert.equal(mapping[2], 'note');
+  assert.equal(mapping[3], 'hoursText');
+  assert.ok(issues.some((i) => i.columnIndex === 3));
+});
+
+test('splitTableBlocks splits repeated headers without blank rows and keeps the title with the next table', () => {
+  const rows = [
+    ['عنوان اول'], ['ردیف', 'مورد وارسی', 'ساعت'], ['1', 'الف', '۸'],
+    ['عنوان دوم'], ['ردیف', 'روز هفته', 'مورد وارسی'], ['1', 'شنبه', 'ب'],
+  ];
+  const blocks = splitTableBlocks(rows);
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[1][0][0], 'عنوان دوم');
+});
+
 test('mapping moves day names out of the hour column and vice versa', () => {
   const headers = ['ردیف', 'مورد وارسی', 'ساعت', 'روز', 'توضیح'];
   const rows = [
