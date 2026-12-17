@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const body = (extra = {}) => ({ title: 'وارسی ماهانه دیگ', equipmentName: 'دیگ بخار', description: 'بررسی شعله و فشار', responsible: 'اپراتور', intervalValue: 1, intervalUnit: 'month', anchorStartLocal: '2026-11-01 13:15:00', hours: 1, minutes: 30, ...extra });
 async function setup(opts = {}) {
-  let state = { plans: [], tasks: [], times: [], templates: [], items: [], assets: [], groups: [], groupMembers: [], holidays: [], serial: 0, taskSerial: 100, tplSerial: 0, groupSerial: 0, itemSerial: 0, holidaySerial: 0 };
+  let state = { plans: [], tasks: [], times: [], templates: [], items: [], assets: [], groups: [], groupMembers: [], holidays: [], persons: [], functorLinks: [], serial: 0, taskSerial: 100, tplSerial: 0, groupSerial: 0, itemSerial: 0, holidaySerial: 0, personSerial: 0 };
   let commits = 0, rollbacks = 0;
   const calls = [];
   const tx = async (sql, params = []) => {
@@ -52,6 +52,13 @@ async function setup(opts = {}) {
     }
     if (sql.includes('maintenance:time-insert')) { state.times.push({ TaskID: params[0], Priorities: params[3], FixedDueTime: params[4], DueDateTime: params[6], EndDateTime: params[7] }); return []; }
     if (sql.includes('maintenance:asset-link')) { const t = state.tasks.find(x => x.TaskID === params[0]); if (t) t.AssetID = params[1]; return []; }
+    if (sql.includes('maintenance:responsible-person-insert')) { const p = { PersonID: ++state.personSerial, PersonName: params[0] }; state.persons.push(p); return [{ PersonID: p.PersonID }]; }
+    if (sql.includes('maintenance:responsible-person')) return state.persons.filter(p => p.PersonName === params[0]);
+    if (sql.includes('maintenance:task-functor')) { const t = state.tasks.find(x => x.TaskID === params[1]); if (t) t.FunctorID = params[0]; return []; }
+    if (sql.includes('maintenance:functor-check')) return state.functorLinks.filter(l => l.TaskID === params[0]);
+    if (sql.includes('maintenance:functor-update')) { for (const l of state.functorLinks) if (l.TaskID === params[1]) l.FunctorID = params[0]; return []; }
+    if (sql.includes('maintenance:functor-insert')) { state.functorLinks.push({ TaskID: params[0], ApplicantID: params[1], FunctorID: params[2] }); return []; }
+    if (sql.includes('maintenance:plan-task-ids')) return state.tasks.filter(t => t.MaintenancePlanID === params[0]).map(t => ({ TaskID: t.TaskID }));
     if (sql.includes('maintenance:occ-count')) return [{ c: state.tasks.filter(t => t.MaintenancePlanID === params[0]).length }];
     if (sql.includes('COL_LENGTH')) return [{ len: 1 }];
     if (sql.includes('maintenance:task-plan')) return state.tasks.filter(t => t.TaskID === params[0]).map(t => ({ MaintenancePlanID: t.MaintenancePlanID, MaintenanceOccurrenceKey: t.MaintenanceOccurrenceKey }));
@@ -105,6 +112,13 @@ test('create plan generates the first fixed occurrence with correct window and k
   assert.equal(t.EndDateTime, '2026-11-01 14:45:00');
   assert.equal(h.state().times.length, 1);
   assert.equal(h.state().times[0].TaskID, t.TaskID);
+  // مسئول برنامه به‌عنوان انجام‌دهندهٔ کار ثبت می‌شود.
+  const person = h.state().persons.find(p => p.PersonName === 'اپراتور');
+  assert.ok(person);
+  assert.equal(t.FunctorID, person.PersonID);
+  assert.equal(h.state().functorLinks.length, 1);
+  assert.equal(h.state().functorLinks[0].TaskID, t.TaskID);
+  assert.equal(h.state().functorLinks[0].FunctorID, person.PersonID);
 });
 test('generate-next advances by the plan interval on each call', async () => {
   const h = await setup();
@@ -225,13 +239,15 @@ test('subtype checklist scopes assets and whole-type checklist groups per subtyp
   const subGroups = h.state().groups.filter(g => g.Title.includes('سه‌پاس'));
   assert.equal(subGroups.length, 1);
   assert.equal(h.state().groupMembers.filter(m => m.GroupID === subGroups[0].GroupID).length, 2);
-  // Generic checklist: all assets, one group per subtype (single-subtype groups are allowed when splitting).
+  // Generic checklist covers all assets. A subtype with one device gets no single-member group.
+  h.state().assets.push({ AssetID: 15, AssetName: 'دیگ بخار', AssetNumber: 5, Subtype: 'دوگانه‌سوز', IsActive: 1 });
   const rGeneric = await h.api.createMaintenancePlan({ templateId: generic.templateId, title: 'چک‌لیست هفتگی دیگ بخار', intervalValue: 1, intervalUnit: 'week', anchorStartLocal: '2026-11-02 08:00:00', hours: 1, minutes: 0 });
-  assert.equal(rGeneric.occurrence.taskIds.length, 4);
-  assert.equal(rGeneric.occurrence.groups.length, 3);
-  const titles = rGeneric.occurrence.groups.map(g => h.state().groups.find(x => x.GroupID === g.groupId).Title).sort();
-  assert.equal(titles.join('|'), ['چک‌لیست هفتگی دیگ بخار', 'چک‌لیست هفتگی دیگ بخار — دوگانه‌سوز', 'چک‌لیست هفتگی دیگ بخار — سه‌پاس'].sort().join('|'));
-  assert.equal(rGeneric.occurrence.groups.map(g => g.taskIds.length).sort().join(','), '1,1,2');
+  assert.equal(rGeneric.occurrence.taskIds.length, 5);
+  assert.equal(rGeneric.occurrence.groups.length, 2);
+  const genericGroups = rGeneric.occurrence.groups.map(g => ({ title: h.state().groups.find(x => x.GroupID === g.groupId).Title, size: g.taskIds.length }));
+  assert.equal(genericGroups.map(g => g.title).sort().join('|'), ['چک‌لیست هفتگی دیگ بخار — دوگانه‌سوز', 'چک‌لیست هفتگی دیگ بخار — سه‌پاس'].sort().join('|'));
+  assert.equal(genericGroups.map(g => g.size).sort().join(','), '2,2');
+  assert.equal(h.state().groups.length, 3); // زیرنوعِ تک‌دستگاه (بدون زیرنوع با یک دستگاه) گروه نساخت
 });
 test('hourly plan generates half-hour occurrences', async () => {
   const h = await setup();
@@ -288,6 +304,12 @@ test('plan update and delete affect the plan row only', async () => {
   assert.equal(rows[0].Title, 'عنوان ویرایش‌شده');
   assert.equal(rows[0].Responsible, 'مسئول جدید');
   assert.equal(rows[0].IsActive, false);
+  // Responsible change applies to the existing tasks of the plan as their functor.
+  const task = h.state().tasks[0];
+  const newPerson = h.state().persons.find(p => p.PersonName === 'مسئول جدید');
+  assert.ok(newPerson);
+  assert.equal(task.FunctorID, newPerson.PersonID);
+  assert.equal(h.state().functorLinks.find(l => l.TaskID === task.TaskID).FunctorID, newPerson.PersonID);
   const del = await h.api.deleteMaintenancePlan({ planId: 1 });
   assert.equal(del.deleted, true);
   rows = await h.api.listMaintenancePlans();

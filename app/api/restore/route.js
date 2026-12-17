@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { queryMaster } from "@/lib/db";
+import { getSqlServerBackupDir, isSqlAccessDenied, sqlAccessDeniedMessage } from "@/lib/sql-backup-dir";
 
 const ROOT = process.env.DB_BACKUP_ROOT || "F:\\(Task)\\Projects\\DBBackups";
 const DB = process.env.DB_NAME || "WorkDB";
@@ -29,12 +30,22 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: "فایل .bak یافت نشد: " + full }, { status: 404 });
     }
 
-    // ✅ از master اجرا می‌شود تا وضعیت SINGLE_USER هرگز اتصالِ خودِ عملیات را قطع نکند
-    const batch =
-      `ALTER DATABASE [${DB}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;\n` +
-      `RESTORE DATABASE [${DB}] FROM DISK = '${esc(full)}' WITH REPLACE, STATS = 10;\n` +
-      `ALTER DATABASE [${DB}] SET MULTI_USER;`;
-    await queryMaster(batch);
+    // SQL Server معمولاً به پوشه‌های کاربر دسترسی خواندن ندارد؛ فایل را موقتاً در پوشهٔ پیش‌فرض
+    // پشتیبان‌گیری SQL Server کپی می‌کنیم، از همان‌جا بازگردانی می‌کنیم و سپس نسخهٔ موقت را پاک می‌کنیم.
+    const stagingDir = await getSqlServerBackupDir(queryMaster);
+    const useStaging = !!stagingDir && path.resolve(stagingDir).toLowerCase() !== path.resolve(path.dirname(full)).toLowerCase();
+    const stagingPath = useStaging ? path.join(stagingDir, `taskmanager_restore_${Date.now()}.bak`) : full;
+    if (useStaging) await fs.promises.copyFile(full, stagingPath);
+    try {
+      // ✅ از master اجرا می‌شود تا وضعیت SINGLE_USER هرگز اتصالِ خودِ عملیات را قطع نکند
+      const batch =
+        `ALTER DATABASE [${DB}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;\n` +
+        `RESTORE DATABASE [${DB}] FROM DISK = '${esc(stagingPath)}' WITH REPLACE, STATS = 10;\n` +
+        `ALTER DATABASE [${DB}] SET MULTI_USER;`;
+      await queryMaster(batch);
+    } finally {
+      if (useStaging) await fs.promises.unlink(stagingPath).catch(() => {});
+    }
 
     return NextResponse.json({ success: true, message: "بازگردانی با موفقیت انجام شد." });
   } catch (e) {
@@ -42,6 +53,8 @@ export async function POST(request) {
     try {
       await queryMaster(`ALTER DATABASE [${DB}] SET MULTI_USER WITH ROLLBACK IMMEDIATE;`);
     } catch {}
-    return NextResponse.json({ success: false, error: errMsg(e) }, { status: 500 });
+    const msg = errMsg(e);
+    const error = isSqlAccessDenied(e) ? sqlAccessDeniedMessage(full, msg) : msg;
+    return NextResponse.json({ success: false, error }, { status: 500 });
   }
 }

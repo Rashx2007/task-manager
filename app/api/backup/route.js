@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { query } from "@/lib/db";
+import { getSqlServerBackupDir, isSqlAccessDenied, sqlAccessDeniedMessage } from "@/lib/sql-backup-dir";
 
 const ROOT = process.env.DB_BACKUP_ROOT || "F:\\(Task)\\Projects\\DBBackups";
 const DB = process.env.DB_NAME || "WorkDB";
@@ -82,17 +83,34 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  let dir = ROOT;
   try {
     const { folder } = await request.json();
-    const dir = folder && fs.existsSync(folder) ? folder : ROOT;
+    dir = folder && String(folder).trim() ? String(folder).trim() : ROOT;
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     const now = new Date();
     const p = (n) => String(n).padStart(2, "0");
     const name = `${DB}_${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}_${p(now.getHours())}${p(now.getMinutes())}.bak`;
     const full = path.join(dir, name);
-    await query(`BACKUP DATABASE [${DB}] TO DISK = '${esc(full)}' WITH INIT, STATS = 10;`);
+    // SQL Server فایل را در پوشهٔ پیش‌فرض خودش می‌سازد (که حساب سرویس به آن دسترسی دارد) و سپس
+    // برنامه آن را در پوشهٔ انتخابی کاربر کپی می‌کند؛ این‌طور خطای «Access is denied» رخ نمی‌دهد.
+    const stagingDir = await getSqlServerBackupDir(query);
+    const useStaging = !!stagingDir && path.resolve(stagingDir).toLowerCase() !== path.resolve(dir).toLowerCase();
+    const sqlPath = useStaging ? path.join(stagingDir, `taskmanager_${DB}_${now.getTime()}.bak`) : full;
+    try {
+      await query(`BACKUP DATABASE [${DB}] TO DISK = '${esc(sqlPath)}' WITH INIT, STATS = 10;`);
+      if (useStaging) {
+        await fs.promises.copyFile(sqlPath, full);
+        await fs.promises.unlink(sqlPath).catch(() => {});
+      }
+    } catch (inner) {
+      if (useStaging) await fs.promises.unlink(sqlPath).catch(() => {});
+      throw inner;
+    }
     return NextResponse.json({ success: true, file: name, full });
   } catch (e) {
-    return NextResponse.json({ success: false, error: errMsg(e) }, { status: 500 });
+    const msg = errMsg(e);
+    const error = isSqlAccessDenied(e) ? sqlAccessDeniedMessage(dir, msg) : msg;
+    return NextResponse.json({ success: false, error }, { status: 500 });
   }
 }
