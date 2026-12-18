@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   detectCellType, inferColumnType, suggestChecklistMapping, applyChecklistMapping,
-  swapChecklistFields, splitTableBlocks, blockToTable,
+  swapChecklistFields, splitTableBlocks, blockToTable, isNoiseRow,
 } from '../lib/checklist-import.mjs';
 
 test('cell type detects hours, weekdays, numbers and text', () => {
@@ -128,4 +128,39 @@ test('column type inference reports dominant type and mixed columns', () => {
   assert.equal(t.mixed, false);
   const mixed = inferColumnType([['شنبه'], ['7، 15']], 0);
   assert.equal(mixed.mixed, true);
+});
+
+test('device number columns in real PDF forms are ignored, not treated as checklist fields', () => {
+  const headers = ['ردیف', 'موارد', 'شماره 1', 'شماره 2', 'شماره 12'];
+  const rows = [['۱', 'سطح آب', '', ''], ['۲', 'فشار', '', '']];
+  const { mapping } = suggestChecklistMapping(headers, rows);
+  assert.equal(mapping[0], 'ordinal');
+  assert.equal(mapping[1], 'text');
+  assert.equal(mapping[2], 'ignore');
+  assert.equal(mapping[3], 'ignore');
+  assert.equal(mapping[4], 'ignore');
+  const headers2 = ['ردیف', 'موارد', 'شماره دستگاه', 'شماره دستگاه'];
+  assert.equal(suggestChecklistMapping(headers2, [['۱', 'سطح آب', '', '']]).mapping[2], 'ignore');
+});
+
+test('wrapped PDF rows join the previous item and signature/footer rows are dropped', () => {
+  const headers = ['ردیف', 'موارد', 'شماره 1', 'شماره 2'];
+  const rows = [
+    ['١', 'كويلها و لوله هاي مسير تابستاني در', '', ''],
+    ['', 'زمان خاموشي تخليه شوند و شير هاي', '', ''],
+    ['', 'تخليه مربوطه در زمان خاموشي جهت', '', ''],
+    ['', 'جلوگيري از يخ زدگي باز بمانند.', '', ''],
+    ['٢', 'صحت نشان دهنده ها', '', ''],
+    ['', 'نفر بازرسي كننده : امضاء : تاریخ :', '', ''],
+    ['', 'سایر توضیحات :', '', ''],
+    ['', 'شنبه سه شنبه دوشنبه یکشنبه', '', ''],
+  ];
+  const { mapping } = suggestChecklistMapping(headers, rows);
+  const items = applyChecklistMapping(headers, rows, mapping);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].text, 'کویلها و لوله های مسیر تابستانی در زمان خاموشی تخلیه شوند و شیر های تخلیه مربوطه در زمان خاموشی جهت جلوگیری از یخ زدگی باز بمانند.');
+  assert.equal(items[1].text, 'صحت نشان دهنده ها');
+  assert.ok(isNoiseRow(['نفر بازرسي كننده :', 'امضاء :', 'تاریخ :']));
+  assert.ok(isNoiseRow(['برنامه روزانه سرویس دستگاه‌ها']));
+  assert.equal(isNoiseRow(['۱', 'بازدید شیرها']), false);
 });
