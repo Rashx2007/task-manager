@@ -68,6 +68,7 @@ test('automatic checklist titles combine cadence adjective and equipment type', 
 test('maintenance groups split by subtype and keep a clean title', () => {
   assert.equal(buildMaintenanceGroupTitle('چک‌لیست روزانه دیگ بخار', 'دوگانه‌سوز'), 'چک‌لیست روزانه دیگ بخار — دوگانه‌سوز');
   assert.equal(buildMaintenanceGroupTitle('وارسی', ''), 'وارسی');
+  assert.equal(buildMaintenanceGroupTitle('چک‌لیست روزانه فن‌کویل — بلوک C', 'بلوک C'), 'چک‌لیست روزانه فن‌کویل — بلوک C');
   const buckets = groupAssetsBySubtype([
     { AssetID: 1, Subtype: 'دوگانه‌سوز' },
     { AssetID: 2, Subtype: 'سه‌پاس' },
