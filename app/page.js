@@ -286,6 +286,8 @@ export default function Home() {
 
   // ✅ صفحه‌بندی + فیلتر سمت سرور
   const [page, setPage] = useState(1);
+  const [pageInput, setPageInput] = useState("1");
+  const pageInputRef = useRef(null);
   const [activeFilters, setActiveFilters] = useState({});
   const [reloadKey, setReloadKey] = useState(0);
   const loadTypeRef = useRef("daily");
@@ -307,6 +309,17 @@ export default function Home() {
     return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : null;
   };
   const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
+  useEffect(() => {
+    if (document.activeElement !== pageInputRef.current) setPageInput(String(page));
+  }, [page, totalPages]);
+  const commitPageInput = () => {
+    const n = Number(normalizeDigits(pageInput).trim());
+    if (!Number.isFinite(n) || n < 1) { setPageInput(String(page)); return; }
+    const clamped = Math.min(Math.max(1, Math.round(n)), totalPages);
+    setTasksLoading(true);
+    setPage(clamped);
+    setPageInput(String(clamped));
+  };
 
   const unfinishedView = isSearchView && searchSourceRef.current?.kind === "unfinished";
   const orderSearchRows = (rows) =>
@@ -1030,8 +1043,23 @@ export default function Home() {
           >
             قبلی
           </button>
-          <span className="text-sm font-bold bg-white/80 rounded px-3 py-1">
-            صفحهٔ {page} از {totalPages} — {totalFiltered} کار
+          <span className="text-sm font-bold bg-white/80 rounded px-3 py-1 flex items-center gap-2">
+            <input
+              ref={pageInputRef}
+              type="text"
+              inputMode="numeric"
+              className="w-12 text-center rounded border border-gray-300 px-1 py-0.5"
+              value={pageInput}
+              onChange={(e) => setPageInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                commitPageInput();
+              }}
+              onBlur={commitPageInput}
+              disabled={tasksLoading || searchLoading}
+            />
+            از {totalPages} — {totalFiltered} کار
           </span>
           <button
             type="button"

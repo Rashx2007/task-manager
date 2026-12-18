@@ -365,6 +365,17 @@ export default function TaskTable({
   const hasAnyFilter =
     !draftActive && Object.values(filters).some((s) => s != null);
   const tasksEmpty = !tasks || tasks.length === 0;
+  // هر گروه فقط یک ردیف در فهرست نمایش داده می‌شود؛ تمام کارهای گروه در همان ردیف.
+  const visibleRows = [];
+  const seenGroupIds = new Set();
+  for (const t of sorted) {
+    const g = groupLabels && groupLabels[String(t.TaskID)];
+    if (g && g.GroupID != null) {
+      if (seenGroupIds.has(g.GroupID)) continue;
+      seenGroupIds.add(g.GroupID);
+    }
+    visibleRows.push(t);
+  }
 
   const draftCell = (key, ph) => (
     <td className="draft-cell">
@@ -546,7 +557,7 @@ export default function TaskTable({
               </td>
             </tr>
           )}
-          {!loading && !loadError && sorted.length === 0 && !draftActive && (
+          {!loading && !loadError && visibleRows.length === 0 && !draftActive && (
             <tr>
               <td
                 colSpan={COLUMNS.length + 1 + (groupMode ? 1 : 0)}
@@ -578,7 +589,7 @@ export default function TaskTable({
           {!draftActive && (loading || loadError) && <tr><td colSpan={COLUMNS.length + 1 + (groupMode ? 1 : 0)}>
             {loading ? <LoadingIndicator label="دریافت کارها" /> : <p role="alert" className="p-4 text-center text-red-800">{loadError}</p>}
           </td></tr>}
-          {!loading && !loadError && sorted.map((t, i) => (
+          {!loading && !loadError && visibleRows.map((t, i) => (
             <tr
               key={`${t.TaskID}-${t.AssetID ?? 0}-${t.SegNo ?? 0}-${i}`}
               onClick={() => onRowClick(t)}
@@ -609,7 +620,7 @@ export default function TaskTable({
               <td className="num-center">
                 <Tip tip={`${submitTip(t)}\nاولویت: ${t.Priorities || "-"}`}>{t.TaskID}</Tip>
               </td>
-              <td>
+              <td title={t.AssetID != null ? String(t.AssetID) : ""}>
                 <Tip tip={assetSpec(t)}>{t.AssetName || "-"}</Tip>
               </td>
               <td className="num-center">{t.AssetNumber ?? "-"}</td>

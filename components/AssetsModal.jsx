@@ -747,7 +747,7 @@ const optionsFor = (field) => {
                         style={{ cursor: "pointer" }}
                       >
                         <td>{a.AssetID}</td>
-                        <td>{a.AssetName}</td>
+                        <td title={a.AssetID != null ? String(a.AssetID) : ""}>{a.AssetName}</td>
                         <td>{a.AssetNumber ?? ""}</td>
                         <td>{a.Building}</td>
                         <td>{a.Block}</td>
