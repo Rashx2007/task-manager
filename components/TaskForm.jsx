@@ -65,13 +65,16 @@ const fromPicker = (d) => {
   return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())} ${p(dt.getHours())}:${p(dt.getMinutes())}:${p(dt.getSeconds())}`;
 };
 const assetSpec = (a) =>
-  `${a.AssetName}، قسمت: ${a.Location || "-"} (ساختمان ${a.Building || "-"}، بلوک: ${a.Block || "-"}، طبقه: ${a.Floor ?? "-"}، ورودی: ${a.Entrance || "-"}) شماره: ${a.AssetNumber ?? "-"} [کد:${a.AssetID}]`;
+  `${a.AssetName}، قسمت: ${a.Location || "-"} (ساختمان ${a.Building || "-"}، بلوک: ${a.Block || "-"}، طبقه: ${a.Floor ?? "-"}، ورودی: ${a.Entrance || "-"}) شماره: ${a.AssetNumber ?? "-"}${a.AssetID != null ? ` [کد:${a.AssetID}]` : ""}`;
 
 const formFromTask = (src) => ({
   TaskTtl: src.TaskTtl || "",
   Descriptions: src.Descriptions || "",
   Priorities: src.TDP || src.Priorities || "نامشخص",
-  tskType: src.tskType || "",
+  tskType:
+    src.MaintenancePlanID != null && src.MaintenancePlanID !== ""
+      ? "PM نگهداری پیشگیرانه"
+      : src.tskType || "",
   IsConsiderableAction: src.IsConsiderableAction || "",
   Complited: Number(src.Complited) === 1 ? 1 : 0,
   AssetID:

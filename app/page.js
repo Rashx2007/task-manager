@@ -40,6 +40,21 @@ const sortByStart = (rows) => [...(rows || [])].sort((a, b) => {
 
 const PAGE_SIZE = 10;
 
+// هر گروه فقط یک ردیف؛ تمام کارهای گروه در همان ردیف (همان قانون ستون در TaskTable).
+const dedupeGroupedRows = (rows, groupLabels) => {
+  const seen = new Set();
+  const out = [];
+  for (const t of rows || []) {
+    const g = groupLabels && groupLabels[String(t.TaskID)];
+    if (g && g.GroupID != null) {
+      if (seen.has(g.GroupID)) continue;
+      seen.add(g.GroupID);
+    }
+    out.push(t);
+  }
+  return out;
+};
+
 function FullHeight({ children }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -69,6 +84,8 @@ function FullHeight({ children }) {
 
 export default function Home() {
   const [tasks, setTasks] = useState([]);
+  // لیست کامل (همهٔ ردیف‌های فیلترشده) که بعداً با تخلیهٔ گروه و صفحه‌بندی پردازش می‌شود.
+  const [fullRows, setFullRows] = useState([]);
   const completionPendingRef = useRef(false);
   const [totalFiltered, setTotalFiltered] = useState(0);
   const [loadError, setLoadError] = useState("");
@@ -104,7 +121,7 @@ export default function Home() {
   const cancelGroup = () => { setGroupMode(false); setGroupIds([]); setShowGroupModal(false); };
   const [groupLabels, setGroupLabels] = useState({});
   useEffect(() => {
-    const ids = tasks.map((t) => Number(t.TaskID)).filter(Boolean);
+    const ids = fullRows.map((t) => Number(t.TaskID)).filter(Boolean);
     if (!ids.length) { setGroupLabels({}); return; }
     let alive = true;
     fetch("/api/task-groups/labels", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taskIds: ids }), cache: "no-store" })
@@ -112,7 +129,7 @@ export default function Home() {
       .then((d) => { if (alive) setGroupLabels(d?.success ? d.data || {} : {}); })
       .catch(() => { if (alive) setGroupLabels({}); });
     return () => { alive = false; };
-  }, [tasks]);
+  }, [fullRows]);
   const handleGroup = () => {
     if (!groupMode) { setGroupMode(true); showToast("کارهای موردنظر را تیک بزنید و دوباره روی «ثبت گروه» بزنید.", "info"); return; }
     if (groupIds.length < 2) { showToast("حداقل دو کار انتخاب کنید.", "warn"); return; }
@@ -316,7 +333,7 @@ export default function Home() {
     const n = Number(normalizeDigits(pageInput).trim());
     if (!Number.isFinite(n) || n < 1) { setPageInput(String(page)); return; }
     const clamped = Math.min(Math.max(1, Math.round(n)), totalPages);
-    setTasksLoading(true);
+    if (clamped === page) { setPageInput(String(clamped)); return; }
     setPage(clamped);
     setPageInput(String(clamped));
   };
@@ -384,21 +401,19 @@ export default function Home() {
           searchRowsRef.current || [],
           filtersObj,
         ));
+        setFullRows(filteredRows);
+        setTasks(filteredRows);
         setTotalFiltered(filteredRows.length);
-        setTasks(
-          filteredRows.slice((pageNum - 1) * PAGE_SIZE, pageNum * PAGE_SIZE),
-        );
         return;
       }
-      const offset = (pageNum - 1) * PAGE_SIZE;
       // ✅ POST با بدنهٔ JSON: جلوگیری از بزرگ‌شدن URL و خطای 431
       const res = await fetch(`/api/load-data`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type,
-          offset,
-          limit: PAGE_SIZE,
+          offset: 0,
+          limit: 100000,
           filters: filtersObj || {},
         }),
       });
@@ -410,8 +425,11 @@ export default function Home() {
       const d = await res.json();
       if (requestId !== loadRequestRef.current) return;
       if (d.success) {
-        setTasks(d.data || []);
-        setTotalFiltered(d.total || 0);
+        const allRows = d.data || [];
+        setFullRows(allRows);
+        setTasks(allRows);
+        setTotalFiltered(allRows.length);
+
         setNextSwitch(d.nextSwitch ?? null);
       } else {
         setLoadError(d.error || "خطای نامشخص از سرور");
@@ -474,6 +492,12 @@ export default function Home() {
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
+  // صفحه‌بندی روی فهرست بدون ردیف تکراری گروه‌ها: هر گروه یک ردیف و حداکثر ۱۰ ردیف در هر صفحه.
+  useEffect(() => {
+    const visible = dedupeGroupedRows(fullRows, groupLabels);
+    setTotalFiltered(visible.length);
+    setTasks(visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE));
+  }, [fullRows, groupLabels, page]);
 
   // ✅ تایمر یک‌باره: دقیقاً در لحظهٔ سررسید کار زمان‌ثابت (+۵ ثانیه بافر)، جدول خودکار بازخوانی می‌شود
   useEffect(() => {
@@ -679,8 +703,8 @@ export default function Home() {
       setLoadError("");
       const orderedRows = sortByStart(d.data || []);
       searchRowsRef.current = orderedRows;
-      setTasks(orderedRows.slice(0, PAGE_SIZE));
-      setTotalFiltered(orderedRows.length);
+      setFullRows(orderedRows);
+      
       setPage(1);
       setIsSearchView(true);
     } catch {
@@ -931,8 +955,8 @@ export default function Home() {
                 setTasksLoading(false); setLoadError("");
                 const orderedRows = source?.kind === "unfinished" ? sortByStart(rows) : sortSearchRows(rows);
                 searchRowsRef.current = orderedRows;
-                setTasks(orderedRows.slice(0, PAGE_SIZE));
-                setTotalFiltered(orderedRows.length);
+                setFullRows(orderedRows);
+                
                 setPage(1);
                 setIsSearchView(true);
               }}
@@ -950,8 +974,8 @@ export default function Home() {
                 setTasksLoading(false); setLoadError("");
                 const orderedRows = sortSearchRows(rows);
                 searchRowsRef.current = orderedRows;
-                setTasks(orderedRows.slice(0, PAGE_SIZE));
-                setTotalFiltered(orderedRows.length);
+                setFullRows(orderedRows);
+                
                 setPage(1);
                 setIsSearchView(true);
               }}

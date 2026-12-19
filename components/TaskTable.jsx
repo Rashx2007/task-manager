@@ -10,7 +10,7 @@ import TaskPurchaseTip from "./TaskPurchaseTip";
 
 const assetSpec = (t) =>
   t.AssetName
-    ? `${t.AssetName}، سیستم: ${t.MechSystem || "ثبت نشده"}، قسمت: ${t.Location || "-"} (ساختمان ${t.Building || "-"}، بلوک: ${t.Block || "-"}، طبقه: ${t.Floor ?? "-"}، ورودی: ${t.Entrance || "-"}) شماره: ${t.AssetNumber ?? "-"} [کد:${t.AssetID}]`
+    ? `${t.AssetName}، سیستم: ${t.MechSystem || "ثبت نشده"}، قسمت: ${t.Location || "-"} (ساختمان ${t.Building || "-"}، بلوک: ${t.Block || "-"}، طبقه: ${t.Floor ?? "-"}، ورودی: ${t.Entrance || "-"}) شماره: ${t.AssetNumber ?? "-"}${t.AssetID != null ? ` [کد:${t.AssetID}]` : ""}`
     : "";
 
 const filterSearchText = (value) => normalizeFa(normalizeDigits(value));

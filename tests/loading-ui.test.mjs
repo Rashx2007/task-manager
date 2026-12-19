@@ -16,7 +16,7 @@ function harness(type = 'daily') {
     setSelectedTask: () => {}, normalizeDigits: (value) => String(value ?? ''),
     PAGE_SIZE: 10, useCallback: (fn) => fn,
     setTasksLoading: (v) => { state.loading = v; }, setLoadError: (v) => { state.error = v; },
-    setTasks: (v) => { state.rows = v; }, setTotalFiltered: (v) => { state.total = v; }, setNextSwitch: () => {},
+    setTasks: (v) => { state.rows = v; }, setTotalFiltered: (v) => { state.total = v; }, setFullRows: (v) => { state.fullRows = v; }, setNextSwitch: () => {},
     sortSearchRows: (rows) => rows, orderSearchRows: (rows) => rows, applyClientFilters: (rows) => rows,
     fetch: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
   });
@@ -58,13 +58,13 @@ test('Local search path also releases loading in finally', async () => {
   const h = harness('search'); await h.run({}, 1); assert.equal(h.pending.length, 0); assert.equal(h.state.loading, false); assert.equal(h.state.rows.length, 1);
 });
 test('Table empty row is gated by successful finished read for both initial and filtered empty results', () => {
-  const expression = table.match(/\{(!loading && !loadError && sorted.length === 0 && !draftActive) && \(/)?.[1]; assert.ok(expression);
+  const expression = table.match(/\{(!loading && !loadError && visibleRows.length === 0 && !draftActive) && \(/)?.[1]; assert.ok(expression);
   for (const loading of [true, false]) for (const loadError of ['', 'failed']) {
-    const result = vm.runInNewContext(expression, { loading, loadError, sorted: [], draftActive: false });
+    const result = vm.runInNewContext(expression, { loading, loadError, visibleRows: [], draftActive: false });
     assert.equal(Boolean(result), !loading && !loadError);
   }
   assert.ok(table.includes('{loading ? <LoadingIndicator label="دریافت کارها" />'));
-  assert.ok(table.includes('{!loading && !loadError && sorted.map'));
+  assert.ok(table.includes('{!loading && !loadError && visibleRows.map'));
   assert.ok(home.includes('loading={tasksLoading || searchLoading}'));
 });
 test('Indicator has accessible status, hidden label, decorative animation and reduced motion', async () => {

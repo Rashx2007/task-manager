@@ -160,11 +160,36 @@ test('Manual group priority/duration applies to all active members, even follow-
 test('Manual independent task edit also works while other tasks have a group', async () => {
   const h = await harness(); const r = await h.api.saveTaskSchedule({ taskId: 3, priority: '1.خیلی بالا', hours: 1 }); assert.equal(r.groupVersion, null); assert.equal(h.data().times[2].DueDateTime, '2026-10-26 08:10:00');
 });
-test('Fixed conflict is caught before writes and preserves overlap response contract', async () => {
+test('Fixed conflict is caught before writes and reports only the other conflicting unit', async () => {
   const f = fixture(); Object.assign(f.tasks[2], { Priorities: FIXED, FixedDueTime: 1 }); Object.assign(f.times[2], { Priorities: FIXED, FixedDueTime: 1 });
   const h = await harness(f); let err;
   try { await h.api.saveTaskSchedule({ taskId: 1, priority: FIXED, startLocal: '2026-10-26 09:00:00', endLocal: '2026-10-26 10:00:00', expectedGroupVersion: version }); } catch(e) { err=e; }
-  assert.equal(err?.code, 'FIXED_CONFLICT'); assert.equal(h.writes.length, 0); const r = h.api.schedulerFailure(err); assert.equal(r.status, 200); assert.equal(r.body.overlap, true); assert.deepEqual(Array.from(r.body.conflicts).sort(), [1,2,3]);
+  assert.equal(err?.code, 'FIXED_CONFLICT'); assert.equal(h.writes.length, 0); const r = h.api.schedulerFailure(err); assert.equal(r.status, 200); assert.equal(r.body.overlap, true); assert.deepEqual(Array.from(r.body.conflicts).sort(), [3]);
+});
+test('Group fixed save ignores pre-existing overlaps and applies the same time to every member', async () => {
+  const f = fixture();
+  for (const i of [0,1,2]) { Object.assign(f.tasks[i], { Priorities: FIXED, FixedDueTime: 1 }); Object.assign(f.times[i], { Priorities: FIXED, FixedDueTime: 1, DueDateTime: '2026-10-26 08:00:00', EndDateTime: '2026-10-26 09:00:00' }); }
+  const h = await harness(f);
+  const r = await h.api.saveTaskSchedule({ taskId: 1, priority: FIXED, startLocal: '2026-10-26 08:00:00', endLocal: '2026-10-26 09:00:00', expectedGroupVersion: version });
+  assert.equal(r.success, true);
+  assert.equal(r.due, '2026-10-26 08:00:00');
+  assert.equal(r.end, '2026-10-26 09:00:00');
+});
+test('Unrelated pre-existing fixed overlap does not block a group edit; a new conflict still does', async () => {
+  const f = fixture();
+  Object.assign(f.tasks[2], { Priorities: FIXED, FixedDueTime: 1 }); Object.assign(f.times[2], { Priorities: FIXED, FixedDueTime: 1, DueDateTime: '2026-10-26 10:00:00', EndDateTime: '2026-10-26 11:00:00' });
+  // Task 3 overlaps nothing yet; add a fourth fixed task overlapping it to create an unrelated conflict.
+  f.tasks.push({ TaskID: 4, Complited: 0, Priorities: FIXED, FixedDueTime: 1, Submit_Date: '2026-10-25 08:00:00', LastFollow: null });
+  f.times.push({ TaskID: 4, TimeDateID: 4, Priorities: FIXED, FixedDueTime: 1, Durationtime: '01:00:00', DueDateTime: '2026-10-26 10:30:00', EndDateTime: '2026-10-26 11:30:00' });
+  const h = await harness(f);
+  const r = await h.api.saveTaskSchedule({ taskId: 1, priority: FIXED, startLocal: '2026-10-26 13:00:00', endLocal: '2026-10-26 14:00:00', expectedGroupVersion: version });
+  assert.equal(r.success, true);
+  for (const i of [0,1]) { assert.equal(h.data().times[i].DueDateTime, '2026-10-26 13:00:00'); assert.equal(h.data().times[i].EndDateTime, '2026-10-26 14:00:00'); }
+  // Moving the group onto an existing fixed unit still reports that unit only.
+  let err;
+  try { await h.api.saveTaskSchedule({ taskId: 1, priority: FIXED, startLocal: '2026-10-26 10:00:00', endLocal: '2026-10-26 11:00:00', expectedGroupVersion: h.data().groups[0].Version }); } catch (e) { err = e; }
+  assert.equal(err?.code, 'FIXED_CONFLICT');
+  assert.deepEqual(Array.from(h.api.schedulerFailure(err).body.conflicts).sort(), [3, 4]);
 });
 test('Fixed group shifts each member exactly once, not once per member', async () => {
   const f = fixture(); for (const i of [0,1]) { Object.assign(f.tasks[i], { Priorities: FIXED, FixedDueTime: 1 }); Object.assign(f.times[i], { Priorities: FIXED, FixedDueTime: 1 }); }

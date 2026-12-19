@@ -210,6 +210,7 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
   const [holidaySet, setHolidaySet] = useState(() => new Set());
   const [workHoursState, setWorkHoursState] = useState(null);
   const [groupInfo, setGroupInfo] = useState(null);
+  const [groupMemberIds, setGroupMemberIds] = useState(() => new Set());
   const [groupReadFailed, setGroupReadFailed] = useState(false);
   const [groupLoading, setGroupLoading] = useState(true);
   const isFixed = priority === 'زمان انجام ثابت';
@@ -232,13 +233,14 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
     const ids = new Set();
     for (const r of fixedRows) {
       if (Number(r.TaskID) === Number(taskId)) continue; // خودِ کارِ در حال ویرایش
+      if (groupMemberIds.has(Number(r.TaskID))) continue; // هم‌گروهی‌ها با هم تداخل ندارند
       const rs = wallOfRow(r.DueDateTime);
       const re = wallOfRow(r.EndDateTime);
       if (isNaN(rs) || isNaN(re)) continue;
       if (s < re && rs < e) ids.add(Number(r.TaskID));
     }
     return ids;
-  }, [fixedRows, isFixed, start, end, taskId]);
+  }, [fixedRows, isFixed, start, end, taskId, groupMemberIds]);
 
   // ✅✅ همیشه جدول را به اولین ردیف متداخل اسکرول کن (حتی اگر پایین لیست باشد)
   useEffect(() => {
@@ -306,7 +308,7 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
 
   useEffect(() => {
     let active = true; setReading(true); setReadError(''); setFixedLoading(true); setFixedError('');
-    setGroupInfo(null); setGroupReadFailed(false); setGroupLoading(true);
+    setGroupInfo(null); setGroupMemberIds(new Set()); setGroupReadFailed(false); setGroupLoading(true);
     (async () => {
       try {
         const res = await fetch(`/api/tasks/${taskId}`);
@@ -340,8 +342,11 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
       .then(async (r) => {
         const d = await r.json().catch(() => null);
         if (!active) return;
-        if (r.ok && d?.success && d.data?.group) setGroupInfo(d.data.group);
-        else if (r.ok && d?.success) setGroupInfo(null);
+        if (r.ok && d?.success && d.data?.group) {
+          setGroupInfo(d.data.group);
+          setGroupMemberIds(new Set((d.data.members || []).map((m) => Number(m.TaskID))));
+        }
+        else if (r.ok && d?.success) { setGroupInfo(null); setGroupMemberIds(new Set()); }
         else if (d?.code === 'TASK_GROUPS_NOT_READY') setGroupInfo(null);
         else { setGroupReadFailed(true); setReadError('دریافت اطلاعات گروه ناموفق بود؛ برای جلوگیری از ذخیرهٔ نادرست، مودال را ببندید و دوباره باز کنید.'); }
       })
