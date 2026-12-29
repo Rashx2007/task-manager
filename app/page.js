@@ -1180,6 +1180,7 @@ export default function Home() {
       )}
       {groupInfoTaskId != null && (
         <GroupInfoModal taskId={groupInfoTaskId} onClose={() => setGroupInfoTaskId(null)}
+          onOpenTask={(member) => { setGroupInfoTaskId(null); openEdit({ TaskID: member.TaskID }); }}
           onSaved={(data) => { setGroupInfoTaskId(null); showToast(data?.operationKind === 'GROUP_RENAME' ? "عنوان گروه ذخیره شد." : "وضعیت همگام‌سازی پیگیری ذخیره شد؛ فقط روی پیگیری‌های بعدی اثر می‌گذارد.", "success"); setReloadKey((k) => k + 1); }} />
       )}
       {maintenanceView && (

@@ -4,12 +4,13 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import LoadingIndicator from "./LoadingIndicator";
 
 const isOn = (v) => v === true || Number(v) === 1;
+const fmtDate = (v) => (v ? new Date(v).toLocaleString("fa-IR", { timeZone: "UTC" }) : "-");
 const newUuid = () => {
   try { const id = globalThis.crypto?.randomUUID?.(); if (id) return id; } catch {}
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); });
 };
 
-export default function GroupInfoModal({ taskId, onClose, onSaved }) {
+export default function GroupInfoModal({ taskId, onClose, onSaved, onOpenTask }) {
   const [snapshot, setSnapshot] = useState(null);
   const [desired, setDesired] = useState({});
   const [title, setTitle] = useState('');
@@ -121,15 +122,48 @@ export default function GroupInfoModal({ taskId, onClose, onSaved }) {
             </div>
             <p className="text-xs text-gray-600 mb-3">تیک همگام‌سازی فقط روی پیگیری‌های بعدی اثر می‌گذارد؛ زمان‌بندی و پیگیری‌های ثبت‌شدهٔ قبلی تغییر نمی‌کنند.</p>
             {error && <p role="alert" className="text-red-800 text-sm mb-2">{error}</p>}
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1.5">
               {members.map((m) => {
                 const mid = Number(m.TaskID);
+                const completed = Number(m.Complited) === 1 || m.Complited === true;
                 return (
-                  <label key={mid} className="flex items-center gap-2 text-sm cursor-pointer border rounded px-2 py-1">
-                    <input type="checkbox" className="w-4 h-4" checked={!!desired[mid]} disabled={busy}
-                      onChange={(e) => setDesired((p) => ({ ...p, [mid]: e.target.checked }))} />
-                    <span>{mid}{m.TaskTtl ? ` — ${m.TaskTtl}` : ''}{mid === Number(taskId) ? ' (کار جاری)' : ''}{Number(m.Complited) === 1 || m.Complited === true ? ' (تکمیل‌شده)' : ''}</span>
-                  </label>
+                  <div key={mid} className="border rounded px-2 py-1.5 text-sm">
+                    <div className="flex items-start gap-2">
+                      <input type="checkbox" className="w-4 h-4 mt-1" checked={!!desired[mid]} disabled={busy}
+                        aria-label={`همگام‌سازی کار ${mid}`}
+                        onChange={(e) => setDesired((p) => ({ ...p, [mid]: e.target.checked }))} />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1 font-bold">
+                          <span>کد {mid}</span>
+                          {mid === Number(taskId) && (
+                            <span className="rounded bg-teal-600 px-1.5 py-0.5 text-[10px] font-bold text-white">کار جاری</span>
+                          )}
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${completed ? 'bg-gray-500' : 'bg-green-600'}`}>
+                            {completed ? 'اتمام' : 'جاری'}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 break-words">{m.TaskTtl || '-'}</div>
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-700">
+                          <span>دستگاه: {m.AssetName || '-'}</span>
+                          {m.AssetNumber != null && <span>شماره: {m.AssetNumber}</span>}
+                          <span>ساختمان: {m.Building || '-'}</span>
+                          <span>قسمت: {m.Location || '-'}</span>
+                          <span>اولویت: {m.Priorities || '-'}</span>
+                          <span>شروع: {fmtDate(m.DueDateTime)}</span>
+                        </div>
+                      </div>
+                      {onOpenTask && (
+                        <button
+                          type="button"
+                          className="btn-primary px-2 py-1 text-xs whitespace-nowrap"
+                          disabled={busy}
+                          onClick={() => onOpenTask(m)}
+                        >
+                          مشاهدهٔ کار
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 );
               })}
             </div>

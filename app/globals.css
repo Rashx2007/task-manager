@@ -547,6 +547,10 @@ body {
   background: #3b82f6;
 }
 
+.row-action-group {
+  background: #0d9488;
+}
+
 .row-action-print {
   background: #7c3aed;
 }

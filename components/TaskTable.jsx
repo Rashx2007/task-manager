@@ -593,7 +593,11 @@ export default function TaskTable({
             <tr
               key={`${t.TaskID}-${t.AssetID ?? 0}-${t.SegNo ?? 0}-${i}`}
               onClick={() => onRowClick(t)}
-              onDoubleClick={() => onEdit && onEdit(t)}
+              onDoubleClick={() => {
+                const g = groupLabels[String(t.TaskID)];
+                if (g && g.GroupID != null) { onGroupInfo && onGroupInfo(t); return; }
+                if (onEdit) onEdit(t);
+              }}
               className={[
                 selectedTask?.TaskID === t.TaskID ? "task-row-selected" : "",
                 t.MaintenancePlanID != null ? "maintenance-row" : "",
@@ -606,13 +610,28 @@ export default function TaskTable({
                     onChange={() => onToggleSelect && onToggleSelect(t.TaskID)} />
                 </td>
               )}
-              <td title={groupLabels[String(t.TaskID)] ? `${groupLabels[String(t.TaskID)].Title} (${groupLabels[String(t.TaskID)].MemberCount} کار)` : ""}>
-                {groupLabels[String(t.TaskID)] ? (
-                  <button type="button" className="text-teal-700 font-bold hover:underline" title="مشاهده اطلاعات گروه و همگام‌سازی پیگیری"
-                    onClick={(e) => { e.stopPropagation(); onGroupInfo && onGroupInfo(t); }}>
-                    {groupLabels[String(t.TaskID)].GroupID} - {groupLabels[String(t.TaskID)].Title}
-                  </button>
-                ) : "-"}
+              <td>
+                {(() => {
+                  const g = groupLabels[String(t.TaskID)];
+                  if (!g) return "-";
+                  const count = Number(g.MemberCount || 0).toLocaleString("fa-IR");
+                  return (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1.5 text-teal-700 font-bold hover:underline text-right"
+                      title="مشاهدهٔ اعضای گروه و مشخصات آن‌ها"
+                      onClick={(e) => { e.stopPropagation(); onGroupInfo && onGroupInfo(t); }}
+                    >
+                      <span>{g.GroupID} - {g.Title}</span>
+                      <span
+                        className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-1.5 py-0.5 text-xs font-extrabold text-white shadow-sm whitespace-nowrap"
+                        aria-label={`${count} عضو`}
+                      >
+                        👥 {count} عضو
+                      </span>
+                    </button>
+                  );
+                })()}
               </td>
               <td className="num-center">
                 <TaskPurchaseTip taskId={t.TaskID} block>{startNumber + i + 1}</TaskPurchaseTip>
@@ -691,6 +710,19 @@ export default function TaskTable({
                       }}
                     >
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
+                    </button>
+                  )}
+                  {groupLabels[String(t.TaskID)] && (
+                    <button
+                      type="button"
+                      className="row-action row-action-group"
+                      title={`اعضای گروه (${Number(groupLabels[String(t.TaskID)].MemberCount || 0).toLocaleString("fa-IR")} عضو)`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onGroupInfo && onGroupInfo(t);
+                      }}
+                    >
+                      👥
                     </button>
                   )}
                   <button
