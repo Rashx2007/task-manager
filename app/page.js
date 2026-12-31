@@ -40,6 +40,14 @@ const sortByStart = (rows) => [...(rows || [])].sort((a, b) => {
 
 const PAGE_SIZE = 10;
 
+// ✅ گروه‌های دستگاه برای کلیدهای میان‌بر: «چ» چیلرها، «د» یا «n» دیگ‌های بخار
+const ASSET_GROUPS = {
+  chiller: { label: "چیلر", asset: "چیلر" },
+  boiler: { label: "دیگ بخار", asset: "دیگ بخار" },
+  fancoil: { label: "فن‌کویل", asset: "فن‌کویل", menu: "Location" },
+};
+const ASSET_GROUP_KEYS = { "چ": "chiller", "]": "chiller", "د": "boiler", n: "boiler", "ف": "fancoil", t: "fancoil" };
+
 // هر گروه فقط یک ردیف؛ تمام کارهای گروه در همان ردیف (همان قانون ستون در TaskTable).
 const dedupeGroupedRows = (rows, groupLabels) => {
   const seen = new Set();
@@ -572,6 +580,93 @@ export default function Home() {
     });
   }, []);
 
+  // ✅ کلیدهای میان‌بر: «چ» چیلرها، «د»/«n» دیگ‌های بخار + دایره‌های شمارهٔ دستگاه زیر ستون «دستگاه/مجموعه»
+  const [orbPanel, setOrbPanel] = useState(null);
+  const [filterPreset, setFilterPreset] = useState(null);
+  const orbCloseTimer = useRef(null);
+
+  const closeOrbPanel = useCallback(() => {
+    clearTimeout(orbCloseTimer.current);
+    setOrbPanel((prev) => (prev ? { ...prev, closing: true } : prev));
+    orbCloseTimer.current = setTimeout(() => {
+      setOrbPanel((prev) => (prev && prev.closing ? null : prev));
+    }, 240);
+  }, []);
+
+  const applyAssetGroupFilter = useCallback(async (group, number) => {
+    const def = ASSET_GROUPS[group];
+    if (!def) return;
+    clearTimeout(orbCloseTimer.current);
+    setFilterPreset({
+      nonce: Date.now(),
+      filters: { AssetName: [def.asset], ...(number != null ? { AssetNumber: [String(number)] } : {}) },
+      ...(def.menu ? { menu: def.menu } : {}),
+    });
+    if (def.menu) {
+      clearTimeout(orbCloseTimer.current);
+      setOrbPanel(null);
+      return;
+    }
+    setOrbPanel((prev) => ({
+      group,
+      label: def.label,
+      numbers: number == null ? (prev?.group === group ? prev.numbers || [] : []) : prev?.numbers || [],
+      active: number ?? null,
+      closing: false,
+    }));
+    if (number != null) return;
+    try {
+      const res = await fetch("/api/options", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ field: "AssetNumber", source: "asset", constraints: { AssetName: def.asset }, scope: "tasks" }),
+        cache: "no-store",
+      });
+      const data = await res.json();
+      const numbers = Array.from(
+        new Set(
+          (data?.values || [])
+            .map((v) => Number(normalizeDigits(String(v)).trim()))
+            .filter((n) => Number.isFinite(n) && n > 0),
+        ),
+      ).sort((a, b) => a - b);
+      if (numbers.length) {
+        setOrbPanel((prev) => (prev && prev.group === group ? { ...prev, numbers } : prev));
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const isTyping = (el) =>
+      !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        if (orbPanel && !orbPanel.closing) closeOrbPanel();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTyping(e.target)) return;
+      const pressed = normalizeFa(e.key).toLowerCase();
+      if (e.shiftKey && pressed !== "]") return;
+      const group = ASSET_GROUP_KEYS[pressed];
+      if (!group) return;
+      e.preventDefault();
+      applyAssetGroupFilter(group, null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [applyAssetGroupFilter, closeOrbPanel, orbPanel]);
+
+  useEffect(() => {
+    if (!orbPanel || orbPanel.closing) return;
+    const onPointerDown = (e) => {
+      if (e.target instanceof Element && e.target.closest(".device-orbs")) return;
+      closeOrbPanel();
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [orbPanel, closeOrbPanel]);
+
   const handleComplete = (taskId) => {
     if (completionPendingRef.current) return;
     const text = normalizeDigits(taskId).trim();
@@ -1048,6 +1143,9 @@ export default function Home() {
             onDraftFinish={finishDraft}
             onDraftCancel={cancelDraft}
             onFiltersChange={handleFiltersChange}
+            filterPreset={filterPreset}
+            orbPanel={orbPanel}
+            onOrbPick={(n) => applyAssetGroupFilter(orbPanel?.group, n)}
           />
         </FullHeight>
         <div className="pager-bar shrink-0 flex items-center justify-center gap-2 py-2">

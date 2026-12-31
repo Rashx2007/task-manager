@@ -9,6 +9,17 @@ const ROOT = process.env.DB_BACKUP_ROOT || "F:\\(Task)\\Projects\\DBBackups";
 const DB = process.env.DB_NAME || "WorkDB";
 
 const esc = (p) => String(p).replace(/'/g, "''");
+// SQL Server ممکن است تا لحظه‌ای پس از پایان BACKUP DATABASE فایل را قفل نگه دارد؛ کپی را چند بار با فاصله تکرار می‌کنیم.
+async function copyWhenUnlocked(src, dest, attempts = 60, delayMs = 500) {
+  for (let attempt = 1; ; attempt++) {
+    try { await fs.promises.copyFile(src, dest); return; }
+    catch (e) {
+      const locked = ["EBUSY", "EPERM", "EACCES"].includes(e?.code);
+      if (!locked || attempt >= attempts) throw e;
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+}
 const errMsg = (e) => {
   if (!e) return "خطای نامشخص";
   if (Array.isArray(e))
@@ -100,7 +111,7 @@ export async function POST(request) {
     try {
       await query(`BACKUP DATABASE [${DB}] TO DISK = '${esc(sqlPath)}' WITH INIT, STATS = 10;`);
       if (useStaging) {
-        await fs.promises.copyFile(sqlPath, full);
+        await copyWhenUnlocked(sqlPath, full);
         await fs.promises.unlink(sqlPath).catch(() => {});
       }
     } catch (inner) {

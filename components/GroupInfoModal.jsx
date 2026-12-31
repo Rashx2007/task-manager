@@ -116,7 +116,12 @@ export default function GroupInfoModal({ taskId, onClose, onSaved, onOpenTask })
             <div className="flex items-center gap-2 mb-3">
               <label className="text-sm font-bold whitespace-nowrap">عنوان گروه</label>
               <input className="search-input flex-1" value={title} maxLength={200} disabled={busy || loading}
-                onChange={(e) => setTitle(e.target.value)} />
+                onChange={(e) => setTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  if (!busy && !loading && title.trim() && title.trim().length <= 200 && title.trim() !== (group.Title || '')) saveTitle();
+                }} />
               <button type="button" className="btn-primary px-3 py-1 text-xs disabled:opacity-50" onClick={saveTitle}
                 disabled={busy || loading || !title.trim() || title.trim().length > 200 || title.trim() === (group.Title || '')}>ذخیرهٔ عنوان</button>
             </div>

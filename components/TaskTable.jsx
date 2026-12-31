@@ -150,6 +150,9 @@ export default function TaskTable({
   onDraftFinish,
   onDraftCancel,
   onFiltersChange,
+  filterPreset = null,
+  orbPanel = null,
+  onOrbPick,
   groupMode = false,
   groupLabels = {},
   onGroupInfo,
@@ -171,6 +174,9 @@ export default function TaskTable({
   const menuSearchRef = useRef(null);
   const menuPanelRef = useRef(null);
   const menuAnchorRef = useRef(null);
+  const assetThRef = useRef(null);
+  const thRefs = useRef({});
+  const [pendingMenu, setPendingMenu] = useState(null);
 
   // بعد از stateهای موجود، این‌ها رو اضافه کنید:
   const [pendingFilters, setPendingFilters] = useState(null); // null یعنی از filters اصلی استفاده کن
@@ -186,6 +192,30 @@ export default function TaskTable({
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
+
+  useEffect(() => {
+    if (!filterPreset?.filters) return;
+    const next = {};
+    for (const [k, values] of Object.entries(filterPreset.filters)) {
+      const list = (values || []).map(String);
+      if (list.length) next[k] = new Set(list);
+    }
+    setFilters(next);
+    if (filterPreset.menu) setPendingMenu({ key: filterPreset.menu });
+  }, [filterPreset?.nonce]);
+
+  // ✅ باز کردن منوی فیلتر یک ستون از بیرون (پس از اعمال فیلترهای از پیش‌تعیین‌شده)
+  useEffect(() => {
+    if (!pendingMenu) return;
+    const col = COLUMNS.find((c) => c.key === pendingMenu.key);
+    setPendingMenu(null);
+    if (!col) return;
+    menuAnchorRef.current = thRefs.current[col.key] || null;
+    setMenuQuery("");
+    setStaged(null);
+    setMenu({ key: col.key });
+    if (col.filterable || col.assignable) loadMenuValues(col);
+  }, [pendingMenu, filters]);
 
   useEffect(() => {
     if (onFiltersChange) onFiltersChange(draft != null ? {} : filters);
@@ -214,6 +244,28 @@ export default function TaskTable({
     if (!menu || menuLoading) return;
     menuSearchRef.current?.focus({ preventScroll: true });
   }, [menu?.key, menuLoading, draftActive]);
+  // ✅ دایره‌های شمارهٔ دستگاه: Portal روی body با مختصات ثابت سرستون «دستگاه/مجموعه»
+  const [orbAnchor, setOrbAnchor] = useState(null);
+  useLayoutEffect(() => {
+    if (!orbPanel?.numbers?.length) { setOrbAnchor(null); return; }
+    const el = assetThRef.current;
+    if (!el) return;
+    const update = () => {
+      const r = el.getBoundingClientRect();
+      setOrbAnchor((prev) => {
+        const next = { left: Math.round(r.left + r.width / 2), top: Math.round(r.bottom) };
+        return prev && prev.left === next.left && prev.top === next.top ? prev : next;
+      });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [orbPanel?.numbers, orbPanel?.closing]);
+
   // اندازه‌گیری واقعی پس از رندر؛ بدون حدس ارتفاع یا محاسبهٔ right از لبهٔ صفحه.
   useLayoutEffect(() => {
     if (!menu) return;
@@ -458,7 +510,14 @@ export default function TaskTable({
               const isOpen = menu && menu.key === col.key;
               const isNumericCol = ["row", "TaskID", "AssetNumber", "Floor", "DueDateTime", "EndDateTime", "status"].includes(col.key);
               return (
-                <th key={col.key} className={isNumericCol ? "num-center" : undefined}>
+                <th
+                  key={col.key}
+                  ref={(el) => {
+                    thRefs.current[col.key] = el;
+                    if (col.key === "AssetName") assetThRef.current = el;
+                  }}
+                  className={isNumericCol ? "num-center" : undefined}
+                >
                   <div className={`flex items-center gap-1 ${isNumericCol ? "justify-center" : "justify-between"}`}>
                     <span>{col.label}</span>
                     {(col.sortable || col.filterable) && (
@@ -947,6 +1006,31 @@ export default function TaskTable({
                 </button>
               )}
             </div>
+          </div>,
+          document.body,
+        )}
+
+      {orbPanel?.numbers?.length > 0 &&
+        orbAnchor &&
+        createPortal(
+          <div
+            className={`device-orbs ${orbPanel.closing ? "closing" : ""}`}
+            style={{ left: orbAnchor.left, top: orbAnchor.top }}
+          >
+            {orbPanel.numbers.map((n) => (
+              <button
+                key={n}
+                type="button"
+                className={`device-orb ${orbPanel.active === n ? "active" : ""}`}
+                title={`کارهای ${orbPanel.label || "دستگاه"} شماره ${n}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOrbPick?.(n);
+                }}
+              >
+                {n}
+              </button>
+            ))}
           </div>,
           document.body,
         )}
