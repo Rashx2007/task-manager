@@ -14,6 +14,7 @@ import BackupModal from "@/components/BackupModal";
 import AssetsModal from "@/components/AssetsModal";
 import PersonsModal from "@/components/PersonsModal";
 import SettingsModal from "@/components/SettingsModal";
+import HelpModal from "@/components/HelpModal";
 import FolderModal from "@/components/FolderModal";
 import RescheduleStartModal from "@/components/RescheduleStartModal";
 import GroupCreateModal from "@/components/GroupCreateModal";
@@ -113,6 +114,7 @@ export default function Home() {
   const [showAssets, setShowAssets] = useState(false);
   const [showPersons, setShowPersons] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [folderTask, setFolderTask] = useState(null);
   const [showRescheduleStart, setShowRescheduleStart] = useState(false);
   const reschedulePendingRef = useRef(false);
@@ -640,6 +642,11 @@ export default function Home() {
     const isTyping = (el) =>
       !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
     const onKeyDown = (e) => {
+      if (e.key === "F1") {
+        e.preventDefault();
+        setShowHelp(true);
+        return;
+      }
       if (e.key === "Escape") {
         if (orbPanel && !orbPanel.closing) closeOrbPanel();
         return;
@@ -1022,6 +1029,7 @@ export default function Home() {
           onAssets={() => setShowAssets(true)}
           onPersons={() => setShowPersons(true)}
           onSettings={() => setShowSettings(true)}
+          onHelp={() => setShowHelp(true)}
           onReschedule={handleReschedule}
           onGroup={handleGroup}
           onAddToGroup={handleAddToGroup}
@@ -1235,6 +1243,7 @@ export default function Home() {
           }}
         />
       )}
+      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
       {showReports && <ReportsModal onClose={() => setShowReports(false)} />}
       {showBackup && <BackupModal onClose={() => setShowBackup(false)} />}
       {showAssets && (

@@ -9,7 +9,7 @@ import { layoutToolbarFlow, TOOLBAR_LABEL_WIDTH } from '@/lib/toolbar-layout.mjs
 // first button. Cluster order: عملیات کار، جستجو و نمایش، داده‌ها و سیستم، گروه.
 export default function Toolbar({
   onNewTask, onQuickCreate, onEdit, onDelete, onComplete, onSearch, onComprehensiveSearch,
-  onRefresh, onReport, onBackup, onAssets, onPersons, onSettings,
+  onRefresh, onReport, onBackup, onAssets, onPersons, onSettings, onHelp,
   onReschedule, onMoveFixed, onUpdateFolders, onCorrectPrio, onPriorityIncrease, onShowUnfinished, onMaintenance, onMaintenanceChecklists, onMaintenancePrograms, disableNew = false,
   onGroup, onGroupCancel, onAddToGroup, onLeaveGroup, onDissolveGroup, onReactivateGroup, groupMode = false, groupCount = 0,
 }) {
@@ -144,8 +144,16 @@ export default function Toolbar({
 
   return (
     <div className="bg-[#D8C9B4] shadow-md p-2">
-      <div className="bg-[#F7C4A5] rounded-t px-4 py-2 mb-2">
+      <div className="bg-[#F7C4A5] rounded-t px-4 py-2 mb-2 flex items-center justify-between gap-2">
         <h1 className="text-lg sm:text-xl font-bold text-[#1D1A31]">سیستم مدیریت کارها (امور)</h1>
+        <button
+          type="button"
+          onClick={onHelp}
+          title="راهنمای نرم‌افزار (F1)"
+          className="text-white font-bold rounded-md shadow-sm hover:shadow flex items-center justify-center gap-1 text-[12.5px] px-3 py-1.5 bg-teal-700 hover:bg-teal-800 whitespace-nowrap"
+        >
+          <span aria-hidden="true">📖</span><span>راهنما</span>
+        </button>
       </div>
       <div ref={wrapRef} className="bg-white/40 border border-black/10 rounded-lg px-2 py-1.5 space-y-1">
         {(() => {

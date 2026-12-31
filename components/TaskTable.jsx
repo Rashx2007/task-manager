@@ -194,6 +194,16 @@ export default function TaskTable({
   }, []);
 
   useEffect(() => {
+    const onEscape = (e) => {
+      if (e.key !== "Escape") return;
+      setMenu((prev) => { if (prev) e.stopPropagation(); return null; });
+      setStaged(null);
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, []);
+
+  useEffect(() => {
     if (!filterPreset?.filters) return;
     const next = {};
     for (const [k, values] of Object.entries(filterPreset.filters)) {
