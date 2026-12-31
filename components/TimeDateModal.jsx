@@ -396,9 +396,12 @@ export default function TimeDateModal({ taskId, onClose, onSaved }) {
       if (workHoursState) {
         const t = pt.getHours() * 60 + pt.getMinutes();
         const s = toMin(workHoursState.startWork), e = toMin(workHoursState.endWork), rs = toMin(workHoursState.restStart), re = toMin(workHoursState.restEnd);
+        const rep = Number(workHoursState.reportMinutes);
+        const repStart = e != null && Number.isFinite(rep) && rep > 0 ? e - rep : null;
         if (s != null && t < s) reasons.push(`${label} پیش از شروع ساعت کاری است`);
         else if (e != null && t >= e) reasons.push(`${label} پس از پایان ساعت کاری است`);
         else if (rs != null && re != null && rs < re && t >= rs && t < re) reasons.push(`${label} در زمان استراحت است`);
+        else if (repStart != null && t >= repStart) reasons.push(`${label} در پنجرهٔ رزروشدهٔ تهیهٔ گزارش روزانه است`);
       }
     }
     return [...new Set(reasons)];

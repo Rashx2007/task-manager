@@ -2,6 +2,7 @@
 'use client';
 import { useState } from 'react';
 import ReportViewer from './ReportViewer';
+import DailyReportModal from './DailyReportModal';
 
 const REPORTS = [
   {
@@ -29,6 +30,7 @@ const REPORTS = [
   {
     group: 'گزارش کار روزانه',
     items: [
+      { title: 'گزارش کار روزانه (PDF / Word)', type: 'daily-report', output: 'daily' },
       { title: 'گزارش کار روزانه (Text)', type: 'daily-text', output: 'text', needsDateRange: true },
     ],
   },
@@ -59,6 +61,7 @@ import TaskContextHeader from "./TaskContextHeader";
 
 export default function ReportsModal({ onClose }) {
   const [active, setActive] = useState(null);
+  const [showDaily, setShowDaily] = useState(false);
 
   return (
     <>
@@ -76,7 +79,7 @@ export default function ReportsModal({ onClose }) {
                 <div className="text-sm font-bold text-teal-900 mb-2 border-b border-teal-700/30 pb-1">{g.group}</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {g.items.map((it) => (
-                    <button key={it.type} onClick={() => setActive(it)} className="btn-primary text-right">
+                    <button key={it.type} onClick={() => (it.output === 'daily' ? setShowDaily(true) : setActive(it))} className="btn-primary text-right">
                       {it.title}
                     </button>
                   ))}
@@ -87,6 +90,7 @@ export default function ReportsModal({ onClose }) {
         </div>
       </div>
       {active && <ReportViewer config={active} onClose={() => setActive(null)} />}
+      {showDaily && <DailyReportModal onClose={() => setShowDaily(false)} />}
     </>
   );
 }

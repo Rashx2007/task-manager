@@ -22,7 +22,7 @@ import TaskContextHeader from "./TaskContextHeader";
 
 export default function SettingsModal({ onClose, onSaved, onHolidayChanged }) {
   const [openClock, setOpenClock] = useState(null);
-  const [form, setForm] = useState({ startWork: '07:30', restStart: '12:00', restEnd: '13:00', endWork: '16:00', ignore: false });
+  const [form, setForm] = useState({ startWork: '07:30', restStart: '12:00', restEnd: '13:00', endWork: '16:00', ignore: false, reportMinutes: 30 });
   const [saving, setSaving] = useState(false);
   const [reading, setReading] = useState(true);
   const [readError, setReadError] = useState('');
@@ -143,6 +143,23 @@ export default function SettingsModal({ onClose, onSaved, onHolidayChanged }) {
           <div><label className="block text-sm font-bold mb-1">پایان کار</label><TimeInput value={hmToDate(form.endWork)} onChange={(d) => setForm({ ...form, endWork: dateToHm(d) })} open={openClock === "endWork"} onToggle={() => setOpenClock(openClock === "endWork" ? null : "endWork")} onClose={() => setOpenClock(null)} /></div>
           <div><label className="block text-sm font-bold mb-1">شروع استراحت</label><TimeInput value={hmToDate(form.restStart)} onChange={(d) => setForm({ ...form, restStart: dateToHm(d) })} open={openClock === "restStart"} onToggle={() => setOpenClock(openClock === "restStart" ? null : "restStart")} onClose={() => setOpenClock(null)} /></div>
           <div><label className="block text-sm font-bold mb-1">پایان استراحت</label><TimeInput value={hmToDate(form.restEnd)} onChange={(d) => setForm({ ...form, restEnd: dateToHm(d) })} open={openClock === "restEnd"} onToggle={() => setOpenClock(openClock === "restEnd" ? null : "restEnd")} onClose={() => setOpenClock(null)} /></div>
+        </div>
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <div>
+            <label className="block text-sm font-bold mb-1">رزرو تهیهٔ گزارش روزانه (دقیقه پیش از پایان کار)</label>
+            <input
+              type="number"
+              min={0}
+              max={240}
+              step={5}
+              className="search-input w-40"
+              value={form.reportMinutes ?? 30}
+              onChange={(e) => setForm({ ...form, reportMinutes: e.target.value })}
+            />
+          </div>
+          <p className="text-xs text-gray-700 flex-1 min-w-[220px] leading-6">
+            این بازه پیش از پایان ساعت کاری برای تهیه و ارسال گزارش روزانه رزرو می‌شود و زمان‌بندی کارها در آن انجام نمی‌شود.
+          </p>
         </div>
         <label className="flex items-center gap-2 mt-4 cursor-pointer">
           <input type="checkbox" checked={form.ignore} onChange={(e) => setForm({ ...form, ignore: e.target.checked })} className="w-4 h-4" />
