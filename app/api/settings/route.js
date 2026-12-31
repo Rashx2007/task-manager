@@ -22,8 +22,10 @@ export async function POST(request) {
       // the same transaction-owned lock. External writers must be controlled separately.
       await lockTaskSchedule(tx);
       await tx(`UPDATE Set_tbl SET StartWorkTime=?, restTimeStart=?, restTimeEnd=?, EndWorkTime=?, IgnoreTimeSettings=? WHERE SetID=1001`, [hms(startWork), hms(restStart), hms(restEnd), hms(endWork), ignore ? 1 : 0]);
+      // ستون پنجرهٔ گزارش روزانه با مهاجرت اضافه می‌شود؛ تا پیش از اعمال آن،
+      // ذخیرهٔ سایر تنظیمات نباید بشکند.
       if (reportMinutes !== undefined) {
-        await tx(`UPDATE Set_tbl SET DailyReportMinutes=? WHERE SetID=1001`, [reportMinutesOf(reportMinutes)]);
+        try { await tx(`UPDATE Set_tbl SET DailyReportMinutes=? WHERE SetID=1001`, [reportMinutesOf(reportMinutes)]); } catch {}
       }
     });
     return NextResponse.json({ success: true });
