@@ -12,6 +12,7 @@ import ComprehensiveSearch from "@/components/ComprehensiveSearch";
 import ReportsModal from "@/components/ReportsModal";
 import BackupModal from "@/components/BackupModal";
 import AssetsModal from "@/components/AssetsModal";
+import QuickQueryBar from "@/components/QuickQueryBar";
 import PersonsModal from "@/components/PersonsModal";
 import SettingsModal from "@/components/SettingsModal";
 import HelpModal from "@/components/HelpModal";
@@ -131,6 +132,7 @@ export default function Home() {
   const cancelGroup = () => { setGroupMode(false); setGroupIds([]); setShowGroupModal(false); };
   const [groupLabels, setGroupLabels] = useState({});
   const [assetFinderFocus, setAssetFinderFocus] = useState(false);
+  const [quickQuery, setQuickQuery] = useState(null);
   useEffect(() => {
     const ids = fullRows.map((t) => Number(t.TaskID)).filter(Boolean);
     if (!ids.length) { setGroupLabels({}); return; }
@@ -650,6 +652,22 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    let altDown = false;
+    let altCombo = false;
+    const onDown = (e) => {
+      if (e.key === "Alt") { altDown = true; altCombo = e.ctrlKey || e.metaKey; }
+    };
+    const onUp = (e) => {
+      if (e.key !== "Alt" || !altDown) return;
+      altDown = false;
+      setQuickQuery({ mode: altCombo ? "taskCode" : "search" });
+    };
+    window.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp);
+    return () => { window.removeEventListener("keydown", onDown); window.removeEventListener("keyup", onUp); };
+  }, []);
+
+  useEffect(() => {
     const isTyping = (el) =>
       !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
     const onKeyDown = (e) => {
@@ -659,7 +677,9 @@ export default function Home() {
         return;
       }
       if (e.key === "Escape") {
+        if (quickQuery) { setQuickQuery(null); return; }
         if (orbPanel && !orbPanel.closing) closeOrbPanel();
+        if (isSearchView) { resetToNormalList(); return; }
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -801,6 +821,84 @@ export default function Home() {
     searchRowsRef.current = [];
     searchSourceRef.current = null;
     searchNeedsRefreshRef.current = false;
+    setIsSearchView(false);
+    setActiveFilters({});
+    setPage(1);
+    setReloadKey((k) => k + 1);
+  };
+
+  const createFromQuickQuery = (payload) => {
+    const deviceKeys = ["assetName", "location", "floor", "building", "block", "entrance", "mechSystem"];
+    const hasDevice = deviceKeys.some((k) => payload[k]);
+    if (hasDevice) {
+      setAssetPreset({
+        AssetName: payload.assetName || "",
+        Building: payload.building || "",
+        Location: payload.location || "",
+        Floor: payload.floor || "",
+        Block: payload.block || "-",
+        Entrance: payload.entrance || "",
+        MechSystem: payload.mechSystem || "",
+      });
+      setShowAssets(true);
+      return;
+    }
+    startDraft();
+    updateDraft({
+      ...(draftRef.current || {}),
+      TaskTtl: payload.subject || "",
+      AssetName: payload.assetName || (draftRef.current || {}).AssetName || "",
+    });
+  };
+
+  const runQuickQuery = async (payload) => {
+    setQuickQuery(null);
+    setShowSearch(false);
+    setTasksLoading(true);
+    try {
+      const res = await fetch("/api/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.success || !Array.isArray(d.data)) {
+        showToast("خطا: " + (d.error || "نامشخص"), "error");
+        return;
+      }
+      const rows = d.data || [];
+      if (!rows.length) {
+        if (payload.taskID) {
+          showToast(`کاری با کد ${payload.taskID} پیدا نشد.`, "info");
+          return;
+        }
+        showConfirm("چیزی با این مشخصات پیدا نشد. ایجاد شود؟", {
+          type: "warn", confirmText: "ایجاد", cancelText: "انصراف",
+          onConfirm: () => createFromQuickQuery(payload),
+        });
+        return;
+      }
+      loadTypeRef.current = "search";
+      searchSourceRef.current = { kind: "simple", payload };
+      searchNeedsRefreshRef.current = false;
+      loadRequestRef.current++;
+      setLoadError("");
+      const orderedRows = sortByStart(rows);
+      searchRowsRef.current = orderedRows;
+      setFullRows(orderedRows);
+      setPage(1);
+      setIsSearchView(true);
+    } catch {
+      showToast("خطا در ارتباط با سرور.", "error");
+    } finally {
+      setTasksLoading(false);
+    }
+  };
+
+  const resetToNormalList = () => {
+    if (!isSearchView) return;
+    searchSourceRef.current = null;
+    searchRowsRef.current = [];
     setIsSearchView(false);
     setActiveFilters({});
     setPage(1);
@@ -1300,6 +1398,13 @@ export default function Home() {
           }}
         />
       )}
+      <QuickQueryBar
+        open={!!quickQuery}
+        mode={quickQuery?.mode || "search"}
+        onClose={() => setQuickQuery(null)}
+        onReset={resetToNormalList}
+        onSubmit={runQuickQuery}
+      />
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
       {showReports && <ReportsModal onClose={() => setShowReports(false)} />}
       {showBackup && <BackupModal onClose={() => setShowBackup(false)} />}
