@@ -47,7 +47,7 @@ const ASSET_GROUPS = {
   boiler: { label: "دیگ بخار", asset: "دیگ بخار" },
   fancoil: { label: "فن‌کویل", asset: "فن‌کویل", menu: "Location" },
 };
-const ASSET_GROUP_KEYS = { "چ": "chiller", "]": "chiller", "د": "boiler", n: "boiler", "ف": "fancoil", t: "fancoil" };
+const ASSET_GROUP_KEYS = { "چ": "chiller", "]": "chiller", "ب": "boiler", b: "boiler", "ف": "fancoil", t: "fancoil" };
 
 // هر گروه فقط یک ردیف؛ تمام کارهای گروه در همان ردیف (همان قانون ستون در TaskTable).
 const dedupeGroupedRows = (rows, groupLabels) => {
@@ -658,7 +658,7 @@ export default function Home() {
         setShowHelp(true);
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "k") {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "n") {
         e.preventDefault();
         setAssetFinderFocus(true);
         setShowAssets(true);
@@ -671,7 +671,7 @@ export default function Home() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTyping(e.target)) return;
       const pressed = normalizeFa(e.key).toLowerCase();
-      if (pressed === "ج") {
+      if (pressed === "د") {
         e.preventDefault();
         setAssetFinderFocus(true);
         setShowAssets(true);
