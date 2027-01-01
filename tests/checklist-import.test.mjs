@@ -164,3 +164,13 @@ test('wrapped PDF rows join the previous item and signature/footer rows are drop
   assert.ok(isNoiseRow(['برنامه روزانه سرویس دستگاه‌ها']));
   assert.equal(isNoiseRow(['۱', 'بازدید شیرها']), false);
 });
+
+test('a numbered data row is never split off as a repeated header', () => {
+  const rows = [
+    ['ردیف', 'بخش', 'مورد وارسی', 'ساعت‌های ثبت', 'توضیح'],
+    ['5', 'خاموشی چیلر جذبی', 'اسیدشویی قسمت‌های نیازمند انجام شود', '', 'در صورت نیاز، ابزوربر و کندانسور جداگانه اسیدشویی شوند و از inhibitor استفاده شود؛ لیتیم بروماید پیش از اسیدشویی تخلیه شود.'],
+  ];
+  const blocks = splitTableBlocks(rows);
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].length, 2);
+});
