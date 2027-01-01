@@ -13,6 +13,13 @@ const toEn = (s) =>
 const EFFECTIVE_DESC = `COALESCE((SELECT TOP (1) f.Description FROM Follow_tbl f WHERE f.TaskID = tsk.TaskID ORDER BY f.DueDateTime DESC, f.FollowID DESC), tsk.Descriptions)`;
 
 // ✅ تاریخ امن: اگر قابل تجزیه بود Date (بدون تبدیل متنی)، وگرنه TRY_CAST
+// مقایسهٔ متنی که به نیم‌فاصله (و فاصله) حساس نیست؛ «فن کویل» همان «فن‌کویل» را پیدا می‌کند.
+const stripZwnjSql = (expr) => `REPLACE(REPLACE(REPLACE(${expr}, NCHAR(8204), N''), NCHAR(8206), N''), N' ', N'')`;
+const textCond = (col, value) => ({
+  sql: `(${col} LIKE N'%' + ? + N'%' OR ${stripZwnjSql(col)} LIKE N'%' + ${stripZwnjSql('?')} + N'%')`,
+  val: String(value),
+});
+
 const dateCond = (col, v, endOfDay) => {
   const d = new Date(v);
   if (!isNaN(d.getTime())) {
@@ -50,17 +57,17 @@ export async function POST(request) {
       params.push(toEn(b.propertyCode));
     }
 
-    if (has(b.subject)) { c.push(`tsk.TaskTtl LIKE N'%' + ? + '%'`); params.push(String(b.subject)); }
-    if (has(b.description)) { c.push(`${EFFECTIVE_DESC} LIKE N'%' + ? + '%'`); params.push(String(b.description)); }
-    if (has(b.assetName)) { c.push(`asset.AssetName LIKE N'%' + ? + '%'`); params.push(String(b.assetName)); }
-    if (has(b.building)) { c.push(`asset.Building LIKE N'%' + ? + '%'`); params.push(String(b.building)); }
-    if (has(b.block)) { c.push(`asset.Block LIKE N'%' + ? + '%'`); params.push(String(b.block)); }
-    if (has(b.floor)) { c.push(`CAST(asset.Floor AS NVARCHAR(10)) LIKE N'%' + ? + '%'`); params.push(toEn(b.floor)); }
-    if (has(b.entrance)) { c.push(`asset.Entrance LIKE N'%' + ? + '%'`); params.push(String(b.entrance)); }
-    if (has(b.location)) { c.push(`asset.Location LIKE N'%' + ? + '%'`); params.push(String(b.location)); }
+    if (has(b.subject)) { const tc = textCond(`tsk.TaskTtl`, String(b.subject)); c.push(tc.sql); params.push(tc.val, tc.val); }
+    if (has(b.description)) { const tc = textCond(`${EFFECTIVE_DESC}`, String(b.description)); c.push(tc.sql); params.push(tc.val, tc.val); }
+    if (has(b.assetName)) { const tc = textCond(`asset.AssetName`, String(b.assetName)); c.push(tc.sql); params.push(tc.val, tc.val); }
+    if (has(b.building)) { const tc = textCond(`asset.Building`, String(b.building)); c.push(tc.sql); params.push(tc.val, tc.val); }
+    if (has(b.block)) { const tc = textCond(`asset.Block`, String(b.block)); c.push(tc.sql); params.push(tc.val, tc.val); }
+    if (has(b.floor)) { const tc = textCond(`CAST(asset.Floor AS NVARCHAR(10))`, toEn(b.floor)); c.push(tc.sql); params.push(tc.val, tc.val); }
+    if (has(b.entrance)) { const tc = textCond(`asset.Entrance`, String(b.entrance)); c.push(tc.sql); params.push(tc.val, tc.val); }
+    if (has(b.location)) { const tc = textCond(`asset.Location`, String(b.location)); c.push(tc.sql); params.push(tc.val, tc.val); }
     if (has(b.assetNumber)) { c.push(`asset.AssetNumber = TRY_CAST(? AS INT)`); params.push(toEn(b.assetNumber)); }
-    if (has(b.mechSystem)) { c.push(`asset.MechSystem LIKE N'%' + ? + '%'`); params.push(String(b.mechSystem)); }
-    if (has(b.specifications)) { c.push(`asset.Specifications LIKE N'%' + ? + '%'`); params.push(String(b.specifications)); }
+    if (has(b.mechSystem)) { const tc = textCond(`asset.MechSystem`, String(b.mechSystem)); c.push(tc.sql); params.push(tc.val, tc.val); }
+    if (has(b.specifications)) { const tc = textCond(`asset.Specifications`, String(b.specifications)); c.push(tc.sql); params.push(tc.val, tc.val); }
 
     if (b.unfinished === true && !byId) c.push(`tsk.Complited = 0`);
 
