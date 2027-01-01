@@ -134,9 +134,19 @@ export default function Home() {
     const ids = fullRows.map((t) => Number(t.TaskID)).filter(Boolean);
     if (!ids.length) { setGroupLabels({}); return; }
     let alive = true;
-    fetch("/api/task-groups/labels", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taskIds: ids }), cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => { if (alive) setGroupLabels(d?.success ? d.data || {} : {}); })
+    // سرویس برچسب گروه حداکثر ۲۰۰ شناسه در هر درخواست می‌پذیرد؛ فهرست‌های بلند (مثل «همهٔ کارهای ناتمام»)
+    // باید تکه‌تکه پرسیده شوند وگرنه برچسب گروه‌ها خالی برمی‌گردد و کارهای یک گروه در ردیف‌های جدا دیده می‌شوند.
+    const chunks = [];
+    for (let k = 0; k < ids.length; k += 200) chunks.push(ids.slice(k, k + 200));
+    Promise.all(chunks.map((taskIds) => fetch("/api/task-groups/labels", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taskIds }), cache: "no-store",
+    }).then((r) => r.json()).catch(() => null)))
+      .then((parts) => {
+        if (!alive) return;
+        const merged = {};
+        for (const d of parts) if (d?.success && d.data) Object.assign(merged, d.data);
+        setGroupLabels(merged);
+      })
       .catch(() => { if (alive) setGroupLabels({}); });
     return () => { alive = false; };
   }, [fullRows]);
