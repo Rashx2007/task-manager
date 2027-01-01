@@ -68,7 +68,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   const [tplItems, setTplItems] = useState([emptyItemRow()]);
   const [editingTemplateId, setEditingTemplateId] = useState(null);
 
-  const [form, setForm] = useState({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1' });
+  const [form, setForm] = useState({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1', seasonal: '0', seasonStart: '', seasonEnd: '', seasonLastWorkDate: '' });
   const [editingPlanId, setEditingPlanId] = useState(null);
   const [anchorDate, setAnchorDate] = useState(() => { const d = new Date(); d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0); return d; });
   const [openClock, setOpenClock] = useState(false);
@@ -391,6 +391,10 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
     intervalValue: Number(form.intervalValue), intervalUnit: form.intervalUnit,
     anchorStartLocal: wallString(anchorDate) + ':00',
     hours: Number(form.hours || 0), minutes: Number(form.minutes || 0),
+    seasonEnabled: form.seasonal === '1',
+    seasonStart: form.seasonal === '1' ? (form.seasonStart.trim() || undefined) : undefined,
+    seasonEnd: form.seasonal === '1' ? (form.seasonEnd.trim() || undefined) : undefined,
+    seasonLastWorkDate: form.seasonal === '1' && form.seasonLastWorkDate ? form.seasonLastWorkDate : undefined,
     ...extra,
   });
 
@@ -482,7 +486,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   };
 
   const resetPlanForm = () => {
-    setForm({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1' });
+    setForm({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1', seasonal: '0', seasonStart: '', seasonEnd: '', seasonLastWorkDate: '' });
     setEditingPlanId(null);
   };
 
@@ -495,6 +499,9 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
       hours: String(Math.floor(dur / 60)), minutes: String(dur % 60),
       templateId: p.TemplateID != null ? String(p.TemplateID) : '', assetId: p.AssetID != null ? String(p.AssetID) : '',
       isActive: p.IsActive ? '1' : '0',
+      seasonal: p.SeasonEnabled ? '1' : '0',
+      seasonStart: p.SeasonStartMonthDay || '', seasonEnd: p.SeasonEndMonthDay || '',
+      seasonLastWorkDate: p.SeasonLastWorkDate || '',
     });
     setAnchorDate(parseWallToDate(p.AnchorDueDateTime));
   };
@@ -883,6 +890,32 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                     <option value="0">غیرفعال</option>
                   </select>
                 </div>
+                <div><label className="block text-xs font-bold mb-1">برنامهٔ فصلی</label>
+                  <select className={inpH} value={form.seasonal} onChange={set('seasonal')}>
+                    <option value="0">در تمام سال فعال است</option>
+                    <option value="1">فقط در یک بازهٔ سالانه (فصلی)</option>
+                  </select>
+                  <p className="text-[11px] text-gray-600 mt-1">در فصل‌های دیگر رخدادی ساخته نمی‌شود و رخداد بعدی به شروع فصل بعد می‌رود.</p>
+                </div>
+                {form.seasonal === '1' && (
+                  <div className="sm:col-span-2 rounded-lg border border-teal-700 p-3">
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div><label className="block text-xs font-bold mb-1">شروع فصل (ماه/روز شمسی)</label>
+                        <input className={inpH} value={form.seasonStart} placeholder="02/01" maxLength={5} onChange={set('seasonStart')} />
+                      </div>
+                      <div><label className="block text-xs font-bold mb-1">پایان فصل (روز بعد از آخرین روز کاری)</label>
+                        <input className={inpH} value={form.seasonEnd} placeholder="08/01" maxLength={5} onChange={set('seasonEnd')} />
+                      </div>
+                      <button type="button" className="btn-secondary h-10 px-3 text-xs" onClick={() => setForm((p) => ({ ...p, seasonStart: '02/01', seasonEnd: '08/01' }))}>چیلر و برج خنک‌کننده</button>
+                      <button type="button" className="btn-secondary h-10 px-3 text-xs" onClick={() => setForm((p) => ({ ...p, seasonStart: '08/15', seasonEnd: '01/31' }))}>مبدل‌های حرارتی</button>
+                    </div>
+                    <div className="mt-3 max-w-xs">
+                      <label className="block text-xs font-bold mb-1">آخرین روز کار این فصل (قطعی نیست؛ با وضعیت آب‌وهوا ثبت می‌شود)</label>
+                      <input type="date" className={inpH} value={form.seasonLastWorkDate} onChange={set('seasonLastWorkDate')} />
+                      <p className="text-[11px] text-gray-600 mt-1">پس از ثبت این تاریخ، رخداد بعدی به شروع فصل سال بعد منتقل می‌شود؛ تا آن تاریخ کاری ساخته نمی‌شود.</p>
+                    </div>
+                  </div>
+                )}
                 <div><label className="block text-xs font-bold mb-1">دورهٔ تناوب</label>
                   {renderInterval(form.intervalValue, (e) => setForm((p) => ({ ...p, intervalValue: e.target.value })), form.intervalUnit, (e) => setForm((p) => ({ ...p, intervalUnit: e.target.value, intervalValue: '1' })), !!selectedTemplate)}
                   {selectedTemplate && <p className="text-[11px] text-gray-600 mt-1">از چک‌لیست گرفته شده و غیرقابل تغییر است.</p>}
@@ -956,7 +989,11 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                       return (
                         <tr key={p.PlanID}>
                           <td>{p.Title}</td><td>{p.EquipmentName || '-'} / {p.EquipmentName ? subtypeDisplay(p.EquipmentName, p.EquipmentSubtype) : '-'}</td><td>{tpl ? tpl.Title : 'بدون چک‌لیست'}</td>
-                          <td>{cadenceLabel(p.IntervalValue, p.IntervalUnit)}</td>
+                          <td>{cadenceLabel(p.IntervalValue, p.IntervalUnit)}
+                            {p.SeasonEnabled && p.seasonLabel && (
+                              <div className="text-[11px] text-gray-600">{p.seasonLabel}{p.SeasonLastWorkDate ? ` — آخرین روز کار: ${p.SeasonLastWorkDate}` : ''}</div>
+                            )}
+                          </td>
                           <td className="num-center">{fmtDuration(p.DurationMinutes)}</td><td className="num-center">{p.OccurrenceCount}</td>
                           <td>{p.NextDueLocal ? fmtWall(p.NextDueLocal) : '—'}</td>
                           <td>{p.IsActive ? 'فعال' : 'غیرفعال'}</td>
