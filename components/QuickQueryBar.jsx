@@ -10,11 +10,22 @@ export default function QuickQueryBar({ open, mode, onClose, onSubmit, onReset }
   useEffect(() => {
     if (!open) return;
     setText("");
-    const focus = () => inputRef.current?.focus();
+    // تمرکز را چند بار و از راه‌های مختلف تحمیل می‌کنیم؛ کلید Alt در بعضی مرورگرها
+    // تمرکز را به نوار منوی مرورگر می‌برد و همان لحظه پس گرفته می‌شود.
+    const focus = () => { const el = inputRef.current; if (el && document.activeElement !== el) el.focus(); };
     focus();
-    const t1 = setTimeout(focus, 40);
-    const t2 = setTimeout(focus, 200);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
+    const timers = [20, 60, 150, 350, 700, 1200].map((ms) => setTimeout(focus, ms));
+    const onKey = (e) => { if (e.key !== "Alt" && !e.altKey) focus(); };
+    const onClick = (e) => { if (e.target?.closest?.(".quick-query-card")) focus(); };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mouseup", onClick);
+    return () => {
+      timers.forEach(clearTimeout);
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mouseup", onClick);
+    };
   }, [open, mode]);
 
   const parsed = useMemo(() => parseQuickQuery(text), [text]);
@@ -48,13 +59,14 @@ export default function QuickQueryBar({ open, mode, onClose, onSubmit, onReset }
   return (
     <div className="fixed inset-0 z-[70] flex items-start justify-center bg-transparent p-4 pt-24" onMouseDown={onClose}>
       <div
-        className="w-full max-w-2xl rounded-2xl border border-white/60 bg-white/55 backdrop-blur-2xl shadow-[0_18px_50px_-12px_rgba(15,23,42,0.45)] ring-1 ring-white/40 overflow-hidden"
+        className="quick-query-card w-full max-w-2xl rounded-2xl border border-white/60 bg-white/55 backdrop-blur-2xl shadow-[0_18px_50px_-12px_rgba(15,23,42,0.45)] ring-1 ring-white/40 overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-white/50 px-4 py-3">
           <span className="text-xs font-bold text-teal-800 shrink-0">{isCode ? "کد کار:" : "جستجوی سریع:"}</span>
           <input
             ref={inputRef}
+            autoFocus
             className="search-input w-full h-10 bg-white/70"
             value={text}
             onChange={(e) => setText(e.target.value)}
