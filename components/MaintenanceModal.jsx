@@ -68,7 +68,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   const [tplItems, setTplItems] = useState([emptyItemRow()]);
   const [editingTemplateId, setEditingTemplateId] = useState(null);
 
-  const [form, setForm] = useState({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1', seasonal: '0', seasonStart: '', seasonEnd: '', seasonLastWorkDate: '' });
+  const [form, setForm] = useState({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1', seasonal: '0', seasonStart: '', seasonEnd: '', seasonLastWorkDate: '', groupScope: 'subtype', independentFollowUp: '0' });
   const [editingPlanId, setEditingPlanId] = useState(null);
   const [anchorDate, setAnchorDate] = useState(() => { const d = new Date(); d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0); return d; });
   const [openClock, setOpenClock] = useState(false);
@@ -395,6 +395,8 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
     seasonStart: form.seasonal === '1' ? (form.seasonStart.trim() || undefined) : undefined,
     seasonEnd: form.seasonal === '1' ? (form.seasonEnd.trim() || undefined) : undefined,
     seasonLastWorkDate: form.seasonal === '1' && form.seasonLastWorkDate ? form.seasonLastWorkDate : undefined,
+    groupScope: form.groupScope,
+    independentFollowUp: form.independentFollowUp === '1',
     ...extra,
   });
 
@@ -486,7 +488,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   };
 
   const resetPlanForm = () => {
-    setForm({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1', seasonal: '0', seasonStart: '', seasonEnd: '', seasonLastWorkDate: '' });
+    setForm({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1', seasonal: '0', seasonStart: '', seasonEnd: '', seasonLastWorkDate: '', groupScope: 'subtype', independentFollowUp: '0' });
     setEditingPlanId(null);
   };
 
@@ -502,6 +504,8 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
       seasonal: p.SeasonEnabled ? '1' : '0',
       seasonStart: p.SeasonStartMonthDay || '', seasonEnd: p.SeasonEndMonthDay || '',
       seasonLastWorkDate: p.SeasonLastWorkDate || '',
+      groupScope: p.GroupScope || 'subtype',
+      independentFollowUp: p.IndependentFollowUp ? '1' : '0',
     });
     setAnchorDate(parseWallToDate(p.AnchorDueDateTime));
   };
@@ -916,6 +920,21 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                     </div>
                   </div>
                 )}
+                <div><label className="block text-xs font-bold mb-1">گروه‌بندی کارهای رخداد</label>
+                  <select className={inpH} value={form.groupScope} onChange={set('groupScope')}>
+                    <option value="subtype">بر اساس زیرنوع دستگاه</option>
+                    <option value="building">بر اساس ساختمان (یک گروه برای هر ساختمان)</option>
+                    <option value="none">بدون گروه‌بندی</option>
+                  </select>
+                  <p className="text-[11px] text-gray-600 mt-1">هر دستگاه کار مستقل خودش را دارد؛ این گزینه فقط نحوهٔ گروه‌بندی آن‌ها را در فهرست گروه‌ها تعیین می‌کند.</p>
+                </div>
+                <div><label className="block text-xs font-bold mb-1">پیگیری کارها</label>
+                  <select className={inpH} value={form.independentFollowUp} onChange={set('independentFollowUp')}>
+                    <option value="0">هم‌گام با گروه (بستن یک کار روی بقیه اثر دارد)</option>
+                    <option value="1">مستقل برای هر دستگاه</option>
+                  </select>
+                  <p className="text-[11px] text-gray-600 mt-1">برای فن‌کویل‌ها، کولرهای گازی و کولرهای آبی «مستقل» را انتخاب کنید تا پیگیری هر دستگاه جدا باشد.</p>
+                </div>
                 <div><label className="block text-xs font-bold mb-1">دورهٔ تناوب</label>
                   {renderInterval(form.intervalValue, (e) => setForm((p) => ({ ...p, intervalValue: e.target.value })), form.intervalUnit, (e) => setForm((p) => ({ ...p, intervalUnit: e.target.value, intervalValue: '1' })), !!selectedTemplate)}
                   {selectedTemplate && <p className="text-[11px] text-gray-600 mt-1">از چک‌لیست گرفته شده و غیرقابل تغییر است.</p>}
@@ -990,6 +1009,9 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
                         <tr key={p.PlanID}>
                           <td>{p.Title}</td><td>{p.EquipmentName || '-'} / {p.EquipmentName ? subtypeDisplay(p.EquipmentName, p.EquipmentSubtype) : '-'}</td><td>{tpl ? tpl.Title : 'بدون چک‌لیست'}</td>
                           <td>{cadenceLabel(p.IntervalValue, p.IntervalUnit)}
+                            {(p.GroupScope && p.GroupScope !== 'subtype') || p.IndependentFollowUp ? (
+                              <div className="text-[11px] text-gray-600">{p.GroupScope === 'building' ? 'گروه‌بندی: هر ساختمان' : p.GroupScope === 'none' ? 'بدون گروه‌بندی' : 'گروه‌بندی: زیرنوع'}{p.IndependentFollowUp ? ' — پیگیری مستقل' : ''}</div>
+                            ) : null}
                             {p.SeasonEnabled && p.seasonLabel && (
                               <div className="text-[11px] text-gray-600">{p.seasonLabel}{p.SeasonLastWorkDate ? ` — آخرین روز کار: ${p.SeasonLastWorkDate}` : ''}</div>
                             )}

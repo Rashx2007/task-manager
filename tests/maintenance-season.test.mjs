@@ -73,3 +73,21 @@ test('alignToSeason لحظهٔ داخل فصل را تغییر نمی‌دهد',
   const t = ordibehesht1 + 30 * DAY;
   assert.equal(alignToSeason(plan(), t), t);
 });
+
+test('grouping scope: subtype, building and none', async () => {
+  const { groupAssetsBy } = await import('../lib/maintenance-plan.mjs');
+  const assets = [
+    { AssetID: 1, Subtype: 'بلوک A', Building: 'ساختمان ۱' },
+    { AssetID: 2, Subtype: 'بلوک A', Building: 'ساختمان ۲' },
+    { AssetID: 3, Subtype: 'بلوک B', Building: 'ساختمان ۱' },
+  ];
+  const bySubtype = groupAssetsBy(assets, 'subtype');
+  assert.equal(bySubtype.length, 2);
+  assert.deepEqual(bySubtype[0].assets.map((a) => a.AssetID), [1, 2]);
+  const byBuilding = groupAssetsBy(assets, 'building');
+  assert.equal(byBuilding.length, 2);
+  assert.deepEqual(byBuilding[0].assets.map((a) => a.AssetID), [1, 3]);
+  assert.equal(byBuilding[0].subtype, 'ساختمان ۱');
+  assert.equal(groupAssetsBy(assets, 'none').length, 0);
+  assert.equal(groupAssetsBy(assets, 'ناشناخته').length, 2, 'مقدار نامعتبر به زیرنوع برمی‌گردد');
+});
