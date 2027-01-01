@@ -6,6 +6,13 @@ import DailyReportModal from './DailyReportModal';
 
 const REPORTS = [
   {
+    group: 'گزارش کار روزانه',
+    items: [
+      { title: 'گزارش کار روزانه (PDF / Word)', type: 'daily-report', output: 'daily' },
+      { title: 'گزارش کار روزانه (Text)', type: 'daily-text', output: 'text', needsDateRange: true },
+    ],
+  },
+  {
     group: 'گزارش لیست کارها',
     items: [
       { title: 'گزارش لیست کارها (Text)', type: 'task-list-text', output: 'text' },
@@ -25,13 +32,6 @@ const REPORTS = [
     group: 'گزارش انجام‌دهنده کارها',
     items: [
       { title: 'گزارش انجام‌دهنده کارها (Excel)', type: 'functor-excel', output: 'excel' },
-    ],
-  },
-  {
-    group: 'گزارش کار روزانه',
-    items: [
-      { title: 'گزارش کار روزانه (PDF / Word)', type: 'daily-report', output: 'daily' },
-      { title: 'گزارش کار روزانه (Text)', type: 'daily-text', output: 'text', needsDateRange: true },
     ],
   },
   {

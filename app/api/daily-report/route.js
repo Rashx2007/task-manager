@@ -3,11 +3,13 @@ import { NextResponse } from 'next/server';
 import {
   getDailyReportData, buildDailyReportHtml, buildDailyReportDoc, renderHtmlToPdf, dayRange,
 } from '@/lib/daily-report';
+import { toShamsiDate } from '@/lib/shamsi';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const fileStamp = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+// نام فایل با تاریخ شمسی داخل پرانتز، مثل «(1405.10.10) گزارش-روزانه.pdf»
+const fileStamp = (d) => toShamsiDate(d).replace(/\//g, '.');
 
 export async function GET(request) {
   const url = new URL(request.url);
@@ -18,7 +20,7 @@ export async function GET(request) {
     if (format === 'json') return NextResponse.json({ success: true, data });
     if (format === 'html') return new NextResponse(buildDailyReportHtml(data), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     if (format === 'doc') {
-      const name = `گزارش-روزانه-${fileStamp(dayRange(date).start)}.doc`;
+      const name = `(${fileStamp(dayRange(date).start)}) گزارش-روزانه.doc`;
       return new NextResponse(buildDailyReportDoc(data), {
         headers: {
           'Content-Type': 'application/msword; charset=utf-8',
@@ -28,7 +30,7 @@ export async function GET(request) {
     }
     if (format === 'pdf') {
       const pdf = await renderHtmlToPdf(buildDailyReportHtml(data));
-      const name = `گزارش-روزانه-${fileStamp(dayRange(date).start)}.pdf`;
+      const name = `(${fileStamp(dayRange(date).start)}) گزارش-روزانه.pdf`;
       return new NextResponse(new Uint8Array(pdf), {
         headers: {
           'Content-Type': 'application/pdf',
