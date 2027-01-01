@@ -11,13 +11,6 @@ export const dynamic = 'force-dynamic';
 // نام فایل با تاریخ شمسی داخل پرانتز، مثل «(1405.10.10) گزارش-روزانه.pdf»
 const fileStamp = (d) => toShamsiDate(d).replace(/\//g, '.');
 
-// نشانی برنامه برای لینک‌های داخل گزارش (پوشهٔ کارهایی که مسیرشان روی دیسک نیست)
-const baseUrlOf = (request) => {
-  const host = request.headers.get('x-forwarded-host') || request.headers.get('host') || '';
-  if (!host) return 'http://localhost:3000';
-  return `${request.headers.get('x-forwarded-proto') || 'http'}://${host}`;
-};
-
 export async function GET(request) {
   const url = new URL(request.url);
   const date = url.searchParams.get('date') || '';
@@ -25,11 +18,10 @@ export async function GET(request) {
   try {
     const data = await getDailyReportData(date);
     if (format === 'json') return NextResponse.json({ success: true, data });
-    const baseUrl = baseUrlOf(request);
-    if (format === 'html') return new NextResponse(buildDailyReportHtml(data, baseUrl), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    if (format === 'html') return new NextResponse(buildDailyReportHtml(data), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     if (format === 'doc' || format === 'docx') {
       const name = `(${fileStamp(dayRange(date).start)}) گزارش-روزانه.docx`;
-      const buf = await buildDailyReportDoc(data, baseUrl);
+      const buf = await buildDailyReportDoc(data);
       return new NextResponse(new Uint8Array(buf), {
         headers: {
           'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -38,7 +30,7 @@ export async function GET(request) {
       });
     }
     if (format === 'pdf') {
-      const pdf = await renderHtmlToPdf(buildDailyReportHtml(data, baseUrl));
+      const pdf = await renderHtmlToPdf(buildDailyReportHtml(data));
       const name = `(${fileStamp(dayRange(date).start)}) گزارش-روزانه.pdf`;
       return new NextResponse(new Uint8Array(pdf), {
         headers: {
