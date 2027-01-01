@@ -233,6 +233,7 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
   const loadSequenceRef = useRef(0);
   const [deleteAsk, setDeleteAsk] = useState(null);
   const [submitAsk, setSubmitAsk] = useState(null);
+  const [adoptAsk, setAdoptAsk] = useState(null);
   const [deleteScope, setDeleteScope] = useState('task');
   const deleteScopeRef = useRef('task');
   const closeSafely = () => {
@@ -446,6 +447,28 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
     return { ok: true, data: d };
   }
 
+  // تبدیل صریح سابقهٔ مستقل قدیمی به سابقهٔ گروهی و اعمال متن تازه روی همهٔ گیرندگان
+  async function submitAdopt({ description, due, end, editingRow }) {
+    const group = groupCtx?.group;
+    if (!group || !editingRow?.FollowID) return { ok: false, error: 'سابقهٔ گروهی مشخص نیست.' };
+    const recipientTaskIds = [...effectiveRecipients].map(Number).sort((a, b) => a - b);
+    if (!recipientTaskIds.length) return { ok: false, error: 'گیرنده‌ای برای پیگیری گروهی وجود ندارد.' };
+    const payload = { groupId: Number(group.GroupID), taskId: Number(taskId), expectedGroupVersion: group.Version, recipientTaskIds, followId: editingRow.FollowID, description, dueDateTime: toWallISO(due), endDateTime: toWallISO(end) };
+    const sig = JSON.stringify(payload);
+    if (!followRequestRef.current || followRequestRef.current.sig !== sig) {
+      let id = null;
+      try { id = globalThis.crypto?.randomUUID?.(); } catch { id = null; }
+      if (!id) id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); });
+      followRequestRef.current = { sig, id };
+    }
+    const res = await fetch('/api/task-groups/follow', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, requestId: followRequestRef.current.id }) });
+    const d = await res.json().catch(() => null);
+    if (!res.ok || !d?.success || !d.data || Number(d.data.taskId) !== Number(taskId) || Number(d.data.groupId) !== Number(group.GroupID)) {
+      return { ok: false, error: d?.error || 'پاسخ نامعتبر', code: d?.code || '' };
+    }
+    return { ok: true, data: d.data };
+  }
+
   const confirmExcludedSkipped = async () => {
     if (originExcluded) return true;
     const ids = (groupCtx?.members || []).filter((m) => !isSyncOnMember(m)).map((m) => Number(m.TaskID));
@@ -490,10 +513,29 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
     setEnd(e2);
     if (e2 < s) { showToast('زمان پایان نباید قبل از زمان شروع باشد.', 'error'); return; }
     const editingRow = editingId ? ((rows || []).find((r) => Number(r.FollowID) === Number(editingId)) || { FollowID: editingId }) : null;
+    const legacyGroupRow = groupCtx?.group && editingId && (!editingRow || !editingRow.CanEditGroup || !editingRow.BatchID);
+    if (legacyGroupRow) {
+      if (!(await new Promise(resolve => setAdoptAsk({ resolve, followId: editingId })))) return;
+      if (!effectiveRecipients.length) { showToast('گیرنده‌ای برای پیگیری گروهی وجود ندارد.', 'warn'); return; }
+      if (!(await confirmExcludedSkipped())) return;
+      operationRef.current = true;
+      setBusy(true);
+      try {
+        const result = await submitAdopt({ description: text, due: s, end: e2, editingRow });
+        if (currentTaskRef.current !== taskId) return;
+        if (!result.ok) {
+          if (result.code === 'GROUP_CHANGED') await load();
+          showToast('پیگیری ذخیره نشد: ' + (result.message || result.error || 'پاسخ نامعتبر'), 'error'); return;
+        }
+        markSaved();
+        showToast(`این سابقه به سابقهٔ گروهی تبدیل شد و متن تازه روی ${result.data.recipientTaskIds?.length || 0} گیرنده اعمال شد.`, 'success');
+        await load();
+        if (onSaved) onSaved();
+      } catch { showToast('پاسخ ذخیره دریافت نشد؛ پیش از تکرار، فهرست را تازه‌سازی و بررسی کنید.', 'error'); }
+      finally { operationRef.current = false; setBusy(false); }
+      return;
+    }
     if (groupCtx?.group) {
-      if (editingId && (!editingRow || !editingRow.CanEditGroup || !editingRow.BatchID)) {
-        showToast('این سابقه مستقل قدیمی است و خودکار به سابقه گروهی تبدیل نمی‌شود؛ برای ثبت گروهی از «ردیف جدید» استفاده کنید.', 'error'); return;
-      }
       if (!effectiveRecipients.length) { showToast('گیرنده‌ای برای پیگیری گروهی وجود ندارد.', 'warn'); return; }
       if (!(await confirmExcludedSkipped())) return;
     }
@@ -522,7 +564,21 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
     if (groupCtx?.group) {
       const row = (rows || []).find((r) => Number(r.FollowID) === Number(editingId));
       if (!row?.CanEditGroup || !row.BatchID) {
-        showToast('این سابقه مستقل قدیمی است؛ حذف آن برای عضو گروه مجاز نیست و خودکار به سابقه گروهی تبدیل نمی‌شود.', 'error'); return;
+        if (!(await new Promise(resolve => setAdoptAsk({ resolve, followId: editingId, forDelete: true })))) return;
+        operationRef.current = true;
+        setBusy(true);
+        try {
+          const due = fromWall(row?.DueDateTime) || new Date();
+          const end = fromWall(row?.EndDateTime) || due;
+          const result = await submitAdopt({ description: String(row?.Description || ''), due, end, editingRow: row });
+          if (currentTaskRef.current !== taskId) return;
+          if (!result.ok) { showToast('تبدیل به سابقهٔ گروهی ناموفق بود: ' + (result.error || result.message || ''), 'error'); await load(); return; }
+          showToast('سابقه به گروهی تبدیل شد؛ حذف را دوباره انجام دهید.', 'success');
+          await load();
+          if (onSaved) onSaved();
+        } catch { showToast('پاسخ ذخیره دریافت نشد؛ فهرست را تازه‌سازی کنید.', 'error'); }
+        finally { operationRef.current = false; setBusy(false); }
+        return;
       }
       setDeleteScope('task'); deleteScopeRef.current = 'task';
       operationRef.current = true;
@@ -742,6 +798,23 @@ export default function FollowModal({ taskId, subject, onClose, onSaved }) {
             <div className="flex gap-3">
               <button type="button" className="btn-danger" onClick={() => { submitAsk.resolve(true); setSubmitAsk(null); }}>انجام عملیات</button>
               <button type="button" autoFocus className="btn-primary" onClick={() => { submitAsk.resolve(false); setSubmitAsk(null); }}>انصراف</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {adoptAsk && (
+        <div className="fixed inset-0 z-[10003] bg-black/60 flex items-center justify-center p-4"
+          onMouseDown={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-labelledby="follow-adopt-title" dir="rtl"
+            className="bg-[#CCE6DF] rounded-lg shadow-2xl p-6 w-[420px] max-w-full border border-teal-800/30">
+            <h4 id="follow-adopt-title" className="font-bold text-teal-900 mb-3">تبدیل سابقهٔ مستقل به سابقهٔ گروهی</h4>
+            <p className="mb-2 text-sm">پیگیری کد {adoptAsk.followId} سابقهٔ مستقل قدیمی است و به‌طور خودکار با اعضای گروه هم‌گام نیست.</p>
+            <p className="mb-4 text-sm">{adoptAsk.forDelete
+              ? 'برای حذف گروهی، ابتدا به سابقهٔ گروهی تبدیل می‌شود و ردیف‌های هم‌متنِ عضوهای دیگر هم به آن پیوند می‌خورند.'
+              : 'با تأیید شما یک سابقهٔ گروهی ساخته می‌شود، ردیف‌های هم‌متنِ عضوهای دیگر به آن پیوند می‌خورند و متن تازه روی همهٔ گیرندگان اعمال می‌شود.'}</p>
+            <div className="flex gap-3">
+              <button type="button" className="btn-primary" onClick={() => { adoptAsk.resolve(true); setAdoptAsk(null); }}>تبدیل و ادامه</button>
+              <button type="button" autoFocus className="btn-danger" onClick={() => { adoptAsk.resolve(false); setAdoptAsk(null); }}>انصراف</button>
             </div>
           </div>
         </div>

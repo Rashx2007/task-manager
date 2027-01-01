@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { readGroupFollowContext } from '@/lib/task-group-follow-context';
-import { createGroupFollow, updateGroupFollow, deleteGroupFollow, groupFollowFailure } from '@/lib/task-group-follow-service';
+import { createGroupFollow, updateGroupFollow, adoptGroupFollow, deleteGroupFollow, groupFollowFailure } from '@/lib/task-group-follow-service';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -34,4 +34,12 @@ export async function DELETE(request) {
     return reply({ success: true, data: await deleteGroupFollow(body) });
   } catch (error) { return failure(error); }
 }
-// PATCH فعال نیست؛ تبدیل خودکار سابقهٔ مستقل هم انجام نمی‌شود.
+// PATCH = تبدیل صریح سابقهٔ مستقل قدیمی به سابقهٔ گروهی (فقط با درخواست کاربر)
+export async function PATCH(request) {
+  let body;
+  try { body = await request.json(); }
+  catch { return reply({ success: false, error: 'بدنهٔ درخواست معتبر نیست.', code: 'INVALID_BODY' }, 400); }
+  try {
+    return reply({ success: true, data: await adoptGroupFollow(body) });
+  } catch (error) { return failure(error); }
+}
