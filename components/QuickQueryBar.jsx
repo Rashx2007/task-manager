@@ -10,8 +10,11 @@ export default function QuickQueryBar({ open, mode, onClose, onSubmit, onReset }
   useEffect(() => {
     if (!open) return;
     setText("");
-    const t = setTimeout(() => inputRef.current?.focus(), 50);
-    return () => clearTimeout(t);
+    const focus = () => inputRef.current?.focus();
+    focus();
+    const t1 = setTimeout(focus, 40);
+    const t2 = setTimeout(focus, 200);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [open, mode]);
 
   const parsed = useMemo(() => parseQuickQuery(text), [text]);
@@ -43,16 +46,16 @@ export default function QuickQueryBar({ open, mode, onClose, onSubmit, onReset }
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/30 p-4 pt-24" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-slate-900/20 backdrop-blur-sm p-4 pt-24" onMouseDown={onClose}>
       <div
-        className="w-full max-w-2xl rounded-2xl border border-teal-700 bg-white shadow-2xl overflow-hidden"
+        className="w-full max-w-2xl rounded-2xl border border-white/60 bg-white/55 backdrop-blur-2xl shadow-[0_18px_50px_-12px_rgba(15,23,42,0.45)] ring-1 ring-white/40 overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 border-b border-teal-200 px-4 py-3">
+        <div className="flex items-center gap-2 border-b border-white/50 px-4 py-3">
           <span className="text-xs font-bold text-teal-800 shrink-0">{isCode ? "کد کار:" : "جستجوی سریع:"}</span>
           <input
             ref={inputRef}
-            className="search-input w-full h-10"
+            className="search-input w-full h-10 bg-white/70"
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
@@ -76,8 +79,8 @@ export default function QuickQueryBar({ open, mode, onClose, onSubmit, onReset }
             )}
           </div>
         )}
-        <div className="flex items-center justify-between gap-2 border-t border-teal-200 bg-teal-50/60 px-4 py-2 text-[11px] text-teal-900">
-          <span>Enter: اجرای جستجو · Esc: لغو (Esc دوم فهرست عادی را برمی‌گرداند)</span>
+        <div className="flex items-center justify-between gap-2 border-t border-white/50 bg-white/40 px-4 py-2 text-[11px] text-teal-950">
+          <span>Enter: اجرای جستجو · Shift+Alt: لغو و بستن · F5: بازگشت به کارهای روز</span>
           <div className="flex gap-2">
             <button type="button" className="btn-secondary px-3 py-1 text-xs" onClick={onClose}>بستن</button>
             <button type="button" className="btn-primary px-3 py-1 text-xs" onClick={submit}>جستجو</button>

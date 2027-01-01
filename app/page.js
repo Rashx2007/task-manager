@@ -654,12 +654,15 @@ export default function Home() {
   useEffect(() => {
     let altDown = false;
     let altCombo = false;
+    let altShift = false;
     const onDown = (e) => {
-      if (e.key === "Alt") { altDown = true; altCombo = e.ctrlKey || e.metaKey; }
+      if (e.key === "Alt") { altDown = true; altCombo = e.ctrlKey || e.metaKey; altShift = e.shiftKey; }
     };
     const onUp = (e) => {
       if (e.key !== "Alt" || !altDown) return;
       altDown = false;
+      // Shift+Alt: لغو جستجو و بستن کادر
+      if (altShift || e.shiftKey) { setQuickQuery(null); resetToNormalList(); return; }
       setQuickQuery({ mode: altCombo ? "taskCode" : "search" });
     };
     window.addEventListener("keydown", onDown);
@@ -674,6 +677,12 @@ export default function Home() {
       if (e.key === "F1") {
         e.preventDefault();
         setShowHelp(true);
+        return;
+      }
+      if (e.key === "F5") {
+        e.preventDefault();
+        setQuickQuery(null);
+        resetToNormalList();
         return;
       }
       if (e.key === "Escape") {
