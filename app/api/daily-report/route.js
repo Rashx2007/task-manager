@@ -19,11 +19,12 @@ export async function GET(request) {
     const data = await getDailyReportData(date);
     if (format === 'json') return NextResponse.json({ success: true, data });
     if (format === 'html') return new NextResponse(buildDailyReportHtml(data), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-    if (format === 'doc') {
-      const name = `(${fileStamp(dayRange(date).start)}) گزارش-روزانه.doc`;
-      return new NextResponse(buildDailyReportDoc(data), {
+    if (format === 'doc' || format === 'docx') {
+      const name = `(${fileStamp(dayRange(date).start)}) گزارش-روزانه.docx`;
+      const buf = await buildDailyReportDoc(data);
+      return new NextResponse(new Uint8Array(buf), {
         headers: {
-          'Content-Type': 'application/msword; charset=utf-8',
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
           'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
         },
       });
