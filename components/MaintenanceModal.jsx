@@ -68,7 +68,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   const [tplItems, setTplItems] = useState([emptyItemRow()]);
   const [editingTemplateId, setEditingTemplateId] = useState(null);
 
-  const [form, setForm] = useState({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1', seasonal: '0', seasonStart: '', seasonEnd: '', seasonLastWorkDate: '', groupScope: 'subtype', independentFollowUp: '0' });
+  const [form, setForm] = useState({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1', seasonal: '0', seasonStart: '', seasonEnd: '', seasonLastWorkDate: '', groupScope: 'subtype', independentFollowUp: '1' });
   const [editingPlanId, setEditingPlanId] = useState(null);
   const [anchorDate, setAnchorDate] = useState(() => { const d = new Date(); d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0); return d; });
   const [openClock, setOpenClock] = useState(false);
@@ -488,7 +488,7 @@ export default function MaintenanceModal({ onCancel, onCreated, view: initialVie
   };
 
   const resetPlanForm = () => {
-    setForm({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1', seasonal: '0', seasonStart: '', seasonEnd: '', seasonLastWorkDate: '', groupScope: 'subtype', independentFollowUp: '0' });
+    setForm({ title: '', responsible: '', equipmentSubtype: '', description: '', intervalValue: '1', intervalUnit: 'month', hours: '1', minutes: '0', templateId: '', assetId: '', isActive: '1', seasonal: '0', seasonStart: '', seasonEnd: '', seasonLastWorkDate: '', groupScope: 'subtype', independentFollowUp: '1' });
     setEditingPlanId(null);
   };
 
