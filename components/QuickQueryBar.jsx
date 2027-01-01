@@ -46,7 +46,7 @@ export default function QuickQueryBar({ open, mode, onClose, onSubmit, onReset }
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-slate-900/20 backdrop-blur-sm p-4 pt-24" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-transparent p-4 pt-24" onMouseDown={onClose}>
       <div
         className="w-full max-w-2xl rounded-2xl border border-white/60 bg-white/55 backdrop-blur-2xl shadow-[0_18px_50px_-12px_rgba(15,23,42,0.45)] ring-1 ring-white/40 overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}
