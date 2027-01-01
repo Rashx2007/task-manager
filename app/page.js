@@ -658,12 +658,6 @@ export default function Home() {
         setShowHelp(true);
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "n") {
-        e.preventDefault();
-        setAssetFinderFocus(true);
-        setShowAssets(true);
-        return;
-      }
       if (e.key === "Escape") {
         if (orbPanel && !orbPanel.closing) closeOrbPanel();
         return;
@@ -672,6 +666,12 @@ export default function Home() {
       if (isTyping(e.target)) return;
       const pressed = normalizeFa(e.key).toLowerCase();
       if (pressed === "د") {
+        e.preventDefault();
+        setAssetFinderFocus(true);
+        setShowAssets(true);
+        return;
+      }
+      if (pressed === "n") {
         e.preventDefault();
         setAssetFinderFocus(true);
         setShowAssets(true);
