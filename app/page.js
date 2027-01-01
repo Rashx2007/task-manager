@@ -658,7 +658,7 @@ export default function Home() {
         setShowHelp(true);
         return;
       }
-      if (e.key === "#") {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "k") {
         e.preventDefault();
         setAssetFinderFocus(true);
         setShowAssets(true);
@@ -671,6 +671,12 @@ export default function Home() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTyping(e.target)) return;
       const pressed = normalizeFa(e.key).toLowerCase();
+      if (pressed === "ج") {
+        e.preventDefault();
+        setAssetFinderFocus(true);
+        setShowAssets(true);
+        return;
+      }
       if (e.shiftKey && pressed !== "]") return;
       const group = ASSET_GROUP_KEYS[pressed];
       if (!group) return;
