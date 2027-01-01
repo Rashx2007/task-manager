@@ -679,12 +679,6 @@ export default function Home() {
         setShowHelp(true);
         return;
       }
-      if (e.key === "F5") {
-        e.preventDefault();
-        setQuickQuery(null);
-        resetToNormalList();
-        return;
-      }
       if (e.key === "Escape") {
         if (quickQuery) { setQuickQuery(null); return; }
         if (orbPanel && !orbPanel.closing) closeOrbPanel();

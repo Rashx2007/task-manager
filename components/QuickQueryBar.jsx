@@ -80,7 +80,7 @@ export default function QuickQueryBar({ open, mode, onClose, onSubmit, onReset }
           </div>
         )}
         <div className="flex items-center justify-between gap-2 border-t border-white/50 bg-white/40 px-4 py-2 text-[11px] text-teal-950">
-          <span>Enter: اجرای جستجو · Shift+Alt: لغو و بستن · F5: بازگشت به کارهای روز</span>
+          <span>Enter: اجرای جستجو · Shift+Alt: لغو و بستن کادر</span>
           <div className="flex gap-2">
             <button type="button" className="btn-secondary px-3 py-1 text-xs" onClick={onClose}>بستن</button>
             <button type="button" className="btn-primary px-3 py-1 text-xs" onClick={submit}>جستجو</button>
