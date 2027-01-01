@@ -115,6 +115,8 @@ export default function AssetsModal({
   contextTaskId = null,
   onNewTaskWithAsset,
   onSelectAsset = null,
+  onShowTasks = null,
+  focusSearch = false,
   preset = null,
   initialAssetId = null,
   onAssetSaved = null,
@@ -122,6 +124,8 @@ export default function AssetsModal({
   const [tab, setTab] = useState("devices");
   const [all, setAll] = useState([]);
   const [search, setSearch] = useState("");
+  const searchRef = useRef(null);
+  useEffect(() => { if (focusSearch) setTimeout(() => searchRef.current?.focus(), 60); }, [focusSearch]);
   const [flt, setFlt] = useState({
     AssetID: "",
     Building: "",
@@ -590,6 +594,7 @@ const optionsFor = (field) => {
             <>
               <div className="flex items-stretch gap-2 mb-3">
                 <input
+                  ref={searchRef}
                   className={`${inp} flex-1 min-w-0`}
                   aria-label="جستجوی سراسری"
                   placeholder="جستجوی سراسری..."
@@ -758,6 +763,19 @@ const optionsFor = (field) => {
                         <td>{a.PropertyCode ?? ""}</td>
                         <td>
                           <div className="flex items-center justify-center gap-1">
+                              {onShowTasks && (
+                                <button
+                                  type="button"
+                                  title="نمایش کارهای این دستگاه در صفحهٔ اصلی"
+                                  className="px-2 py-1 text-xs rounded text-white bg-indigo-600 hover:bg-indigo-700 whitespace-nowrap"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onShowTasks(a);
+                                  }}
+                                >
+                                  کارها
+                                </button>
+                              )}
                             <button
                               type="button"
                               title="ویرایش دستگاه"

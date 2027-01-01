@@ -130,6 +130,7 @@ export default function Home() {
   const toggleGroupId = (id) => setGroupIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const cancelGroup = () => { setGroupMode(false); setGroupIds([]); setShowGroupModal(false); };
   const [groupLabels, setGroupLabels] = useState({});
+  const [assetFinderFocus, setAssetFinderFocus] = useState(false);
   useEffect(() => {
     const ids = fullRows.map((t) => Number(t.TaskID)).filter(Boolean);
     if (!ids.length) { setGroupLabels({}); return; }
@@ -657,6 +658,12 @@ export default function Home() {
         setShowHelp(true);
         return;
       }
+      if (e.key === "#") {
+        e.preventDefault();
+        setAssetFinderFocus(true);
+        setShowAssets(true);
+        return;
+      }
       if (e.key === "Escape") {
         if (orbPanel && !orbPanel.closing) closeOrbPanel();
         return;
@@ -792,6 +799,40 @@ export default function Home() {
     setActiveFilters({});
     setPage(1);
     setReloadKey((k) => k + 1);
+  };
+
+  const showDeviceTasks = async (asset) => {
+    if (!asset) return;
+    setShowAssets(false);
+    setShowSearch(false);
+    setTasksLoading(true);
+    try {
+      const payload = { assetName: asset.AssetName, assetNumber: asset.AssetNumber };
+      const res = await fetch("/api/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.success || !Array.isArray(d.data)) {
+        showToast("خطا: " + (d.error || "نامشخص"), "error");
+        return;
+      }
+      loadTypeRef.current = "search";
+      searchSourceRef.current = { kind: "simple", payload };
+      searchNeedsRefreshRef.current = false;
+      loadRequestRef.current++;
+      setLoadError("");
+      const orderedRows = sortByStart(d.data || []);
+      searchRowsRef.current = orderedRows;
+      setFullRows(orderedRows);
+      setPage(1);
+      setIsSearchView(true);
+    } catch {
+      showToast("خطا در ارتباط با سرور.", "error");
+    } finally {
+      setTasksLoading(false);
+    }
   };
 
   const handleShowUnfinished = async () => {
@@ -1258,6 +1299,8 @@ export default function Home() {
       {showBackup && <BackupModal onClose={() => setShowBackup(false)} />}
       {showAssets && (
         <AssetsModal
+          focusSearch={assetFinderFocus}
+          onShowTasks={showDeviceTasks}
           preset={assetPreset}
           onAssetSaved={assetPreset ? handleAssetSavedFromDraft : null}
           onClose={() => {
